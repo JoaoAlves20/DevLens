@@ -25,10 +25,12 @@ exatos, e a mesma entrada sempre gera o mesmo relatório.
 |---|---|
 | **Estrutura** | Árvore de diretórios, linhas de código por linguagem, maiores arquivos, higiene do projeto (testes, CI, docs) |
 | **Tecnologias** | Linguagens, frameworks, ferramentas de build, CI e containers detectados pelos manifests |
-| **Arquitetura** | Grafo de dependências, dependências circulares, god modules, instabilidade, complexidade, violações de camadas |
+| **Arquitetura** | Grafo de dependências, dependências circulares, god modules, instabilidade, complexidade, violações de camadas, raio de impacto (o que quebra se um arquivo mudar) |
+| **Funções** | Funções e métodos por arquivo, com tamanho e complexidade |
 | **Rails** | Grafo de dependências inferido pelas convenções do Zeitwerk, controllers e models inchados, versões do Rails sem suporte |
+| **Histórico** | Churn, autoria e hotspots (arquivos que mudam muito e são complexos), a partir do histórico do Git |
 | **Duplicação** | Código copiado e colado, inclusive com identificadores renomeados |
-| **Diagramas** | Diagramas de arquitetura em Mermaid e Graphviz, e um grafo interativo |
+| **Diagramas** | Diagramas de arquitetura em Mermaid e Graphviz; grafo interativo, treemap e matriz de dependências na interface web |
 | **Dependências** | Vulnerabilidades conhecidas (OSV.dev), pacotes desatualizados, licenças |
 | **Relatório** | Health score, achados priorizados com evidência, exportação em JSON, Markdown, HTML e SARIF |
 
@@ -39,9 +41,11 @@ Outras linguagens podem ser adicionadas como plugins.
 
 ```bash
 devlens analyze https://github.com/owner/repo   # relatório na CLI (a partir do Dia 2)
-devlens serve                                   # interface web local (a partir do Dia 13)
+devlens serve                                   # interface web local (a partir do Dia 14)
 ```
 
+A interface web local segue um estilo "HUD" escuro, centrado no grafo
+([direção visual](docs/design/visual-direction.md)).
 A GitHub Action vai comentar nos pull requests a variação do health score.
 Tudo roda localmente: não existe serviço hospedado. Uma demo estática com relatórios
 pré-gerados será publicada no GitHub Pages.
@@ -71,16 +75,20 @@ são do dono e ficam registradas:
 - [AI_WORKFLOW.md](AI_WORKFLOW.md): papéis, regras e o ciclo de cada sessão
 - [DECISIONS.md](DECISIONS.md): registro de todas as decisões
 - [docs/adr/](docs/adr/): registros de decisões de arquitetura (ADRs)
+- [ROADMAP.md](ROADMAP.md#português): escopo de cada sessão
 
 ## Roadmap
 
+O escopo de cada sessão está no [ROADMAP.md](ROADMAP.md#português), com uma issue por
+Dia e um [milestone](https://github.com/JoaoAlves20/DevLens/milestones) por versão.
+
 | Fase | Marco | Conteúdo |
 |---|---|---|
-| 1. Engine e CLI | v0.1.0 | Ingestão, estrutura e detecção de tecnologias |
-| | v0.2.0 | Grafos de imports (Python, JS/TS, Ruby/Zeitwerk), métricas de arquitetura, regras de camadas, diagramas Mermaid |
-| | v0.3.0 | Duplicação, dependências e vulnerabilidades, health score, relatórios |
-| 2. Interface web local | v0.4.0 | `devlens serve`, dashboard, explorador de achados, grafo interativo |
-| 3. Lançamento | v1.0.0 | GitHub Action, hotspots, demo estática, publicação no PyPI |
+| 1. Engine e CLI | v0.1.0 | Ingestão segura, contrato do relatório, estrutura e detecção de tecnologias |
+| | v0.2.0 | Grafos de imports (Python, JS/TS, Ruby/Zeitwerk), funções por arquivo, métricas de arquitetura, raio de impacto, regras de camadas, diagramas |
+| | v0.3.0 | Duplicação, dependências e vulnerabilidades, churn / autoria / hotspots, health score, relatórios |
+| 2. Interface web local | v0.4.0 | `devlens serve`, dashboard HUD, grafo interativo, treemap, matriz, explorador de achados |
+| 3. Lançamento | v1.0.0 | GitHub Action, demo estática, publicação no PyPI |
 
 ## Licença
 
