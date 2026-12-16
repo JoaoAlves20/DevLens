@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -14,6 +15,12 @@ from devlens.report import Report
 from tests.conftest import requires_git, run_git
 
 runner = CliRunner()
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def plain(text: str) -> str:
+    """Output without colour codes (Typer colours its errors on GitHub Actions)."""
+    return _ANSI.sub("", text)
 
 
 def test_version_flag_prints_version() -> None:
@@ -104,7 +111,7 @@ def test_bad_options(sample_project: Path, args: list[str], message: str) -> Non
     result = runner.invoke(app, ["analyze", str(sample_project), *args])
 
     assert result.exit_code == 2
-    assert message in result.output
+    assert message in plain(result.output)
 
 
 def test_errors_are_messages_not_tracebacks(tmp_path: Path) -> None:
