@@ -17,7 +17,8 @@ project uses [Semantic Versioning](https://semver.org/).
 - `.gitattributes` normalizing line endings to LF.
 
 ### Changed
-- CI also runs the tests on Windows and macOS (Python 3.12) (D-025).
+- CI also runs the tests on Windows and macOS (Python 3.12) (D-025); the macOS job is
+  informational and never blocks a PR (D-029).
 - GitHub Actions pinned by commit SHA and updated to their latest releases (D-026).
 - Roadmap extended with blast radius, functions per file, churn / ownership / hotspots
   (moved up to v0.3.0), treemap and dependency matrix (D-024).

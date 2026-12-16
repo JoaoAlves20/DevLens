@@ -37,6 +37,10 @@ jobs:
   test:
     name: Tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
+    # D-029: macOS is informational. GitHub's macOS runners sometimes stay queued for a long
+    # time, so a failed, cancelled or slow macOS job never blocks a PR.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       # D-025: every supported Python on Linux, plus Windows and macOS on 3.12.

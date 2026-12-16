@@ -11,7 +11,7 @@ The scope of a Day can change: when it does, the change is a decision recorded i
 | Day | Scope | Version | Issue | Status |
 |---|---|---|---|---|
 | 1 | Project foundation: package, CLI skeleton, tooling, CI, docs | v0.0.1 | [#1](https://github.com/JoaoAlves20/DevLens/pull/1) | Done |
-| 1.5 | Foundation hardening: D-021 – D-028, ADR 0006, roadmap, CI on 3 OSes, Dependabot, release workflow, visual direction | v0.1.0 | [#3](https://github.com/JoaoAlves20/DevLens/issues/3) | In review |
+| 1.5 | Foundation hardening: D-021 – D-029, ADR 0006, roadmap, CI on 3 OSes, Dependabot, release workflow, visual direction | v0.1.0 | [#3](https://github.com/JoaoAlves20/DevLens/issues/3) | In review |
 | 2 | `devlens analyze`, safe ingestion (ADR 0006), report contract (D-022), JSON output | v0.1.0 | [#4](https://github.com/JoaoAlves20/DevLens/issues/4) | Planned |
 | 3 | Structure: tree, lines of code per language, largest files, project hygiene | v0.1.0 | [#5](https://github.com/JoaoAlves20/DevLens/issues/5) | Planned |
 | 4 | Technology detection from manifests · **release v0.1.0** | v0.1.0 | [#6](https://github.com/JoaoAlves20/DevLens/issues/6) | Planned |
@@ -45,7 +45,7 @@ O escopo de um Dia pode mudar: quando muda, a mudança é uma decisão registrad
 | Dia | Escopo | Versão |
 |---|---|---|
 | 1 | Fundação do projeto: pacote, esqueleto da CLI, ferramentas, CI, docs | v0.0.1 |
-| 1.5 | Reforço da fundação: D-021 – D-028, ADR 0006, roadmap, CI em 3 sistemas, Dependabot, workflow de release, direção visual | v0.1.0 |
+| 1.5 | Reforço da fundação: D-021 – D-029, ADR 0006, roadmap, CI em 3 sistemas, Dependabot, workflow de release, direção visual | v0.1.0 |
 | 2 | `devlens analyze`, ingestão segura (ADR 0006), contrato do relatório (D-022), saída em JSON | v0.1.0 |
 | 3 | Estrutura: árvore, linhas de código por linguagem, maiores arquivos, higiene do projeto | v0.1.0 |
 | 4 | Detecção de tecnologias pelos manifests · **release v0.1.0** | v0.1.0 |
