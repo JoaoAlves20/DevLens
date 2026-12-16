@@ -1,0 +1,5 @@
+# Normalize line endings so Windows checkouts match Linux and macOS (D-025).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary

@@ -25,10 +25,12 @@ exact file and line, and the same input always yields the same report.
 |---|---|
 | **Structure** | Directory tree, lines of code per language, largest files, project hygiene (tests, CI, docs) |
 | **Technologies** | Languages, frameworks, build tools, CI and containers detected from manifests |
-| **Architecture** | Dependency graph, circular dependencies, god modules, instability, complexity, layer-rule violations |
+| **Architecture** | Dependency graph, circular dependencies, god modules, instability, complexity, layer-rule violations, blast radius (what breaks if a file changes) |
+| **Functions** | Functions and methods per file, with size and complexity |
 | **Rails** | Dependency graph inferred from Zeitwerk conventions, fat controllers / models, end-of-life Rails versions |
+| **History** | Churn, ownership and hotspots (files that change often and are complex), from Git history |
 | **Duplication** | Copy-pasted code, including clones with renamed identifiers |
-| **Diagrams** | Mermaid / Graphviz architecture diagrams and an interactive graph |
+| **Diagrams** | Mermaid / Graphviz architecture diagrams; interactive graph, treemap and dependency matrix in the web UI |
 | **Dependencies** | Known vulnerabilities (OSV.dev), outdated packages, licenses |
 | **Report** | Health score, prioritized findings with evidence, JSON / Markdown / HTML / SARIF |
 
@@ -39,9 +41,11 @@ More languages can be added as plugins.
 
 ```bash
 devlens analyze https://github.com/owner/repo   # CLI report (Day 2+)
-devlens serve                                   # local web UI (Day 13+)
+devlens serve                                   # local web UI (Day 14+)
 ```
 
+The local web UI follows a dark, graph-centric "HUD" style
+([visual direction](docs/design/visual-direction.md)).
 The GitHub Action will comment on pull requests with the change in health score.
 Everything runs locally: there is no hosted service. A static demo with pre-generated
 reports will be published on GitHub Pages.
@@ -71,16 +75,20 @@ recorded:
 - [AI_WORKFLOW.md](AI_WORKFLOW.md): roles, rules and the session loop
 - [DECISIONS.md](DECISIONS.md): log of every decision
 - [docs/adr/](docs/adr/): architecture decision records
+- [ROADMAP.md](ROADMAP.md): scope of every session
 
 ## Roadmap
 
+The scope of every session is in [ROADMAP.md](ROADMAP.md), with one issue per Day and
+one [milestone](https://github.com/JoaoAlves20/DevLens/milestones) per version.
+
 | Phase | Milestone | Content |
 |---|---|---|
-| 1. Engine and CLI | v0.1.0 | Ingestion, structure and technology detection |
-| | v0.2.0 | Import graphs (Python, JS/TS, Ruby/Zeitwerk), architecture metrics, layer rules, Mermaid diagrams |
-| | v0.3.0 | Duplication, dependencies and vulnerabilities, health score, reports |
-| 2. Local web UI | v0.4.0 | `devlens serve`, dashboard, findings explorer, interactive graph |
-| 3. Launch | v1.0.0 | GitHub Action, hotspots, static demo, PyPI release |
+| 1. Engine and CLI | v0.1.0 | Safe ingestion, report contract, structure and technology detection |
+| | v0.2.0 | Import graphs (Python, JS/TS, Ruby/Zeitwerk), functions per file, architecture metrics, blast radius, layer rules, diagrams |
+| | v0.3.0 | Duplication, dependencies and vulnerabilities, churn / ownership / hotspots, health score, reports |
+| 2. Local web UI | v0.4.0 | `devlens serve`, HUD dashboard, interactive graph, treemap, matrix, findings explorer |
+| 3. Launch | v1.0.0 | GitHub Action, static demo, PyPI release |
 
 ## License
 
