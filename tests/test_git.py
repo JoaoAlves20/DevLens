@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from devlens.ingest import git
+from tests.conftest import requires_git, run_git
+
+
+def test_safe_env_drops_git_variables_and_disables_prompts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIT_DIR", "/somewhere/else")
+    monkeypatch.setenv("GIT_SSH_COMMAND", "evil")
+
+    env = git.safe_env()
+
+    assert "GIT_DIR" not in env
+    assert "GIT_SSH_COMMAND" not in env
+    assert env["GIT_TERMINAL_PROMPT"] == "0"
+    assert env["GIT_CONFIG_NOSYSTEM"] == "1"
+    assert env["GIT_CONFIG_GLOBAL"] == os.devnull
+    assert env["GIT_LFS_SKIP_SMUDGE"] == "1"
+
+
+@requires_git
+def test_safe_args_disable_hooks_and_other_transports(tmp_path: Path) -> None:
+    args = git.safe_args(tmp_path)
+
+    config = [args[i + 1] for i, a in enumerate(args) if a == "-c"]
+    assert f"core.hooksPath={tmp_path.as_posix()}" in config
+    assert "protocol.allow=never" in config
+    assert "protocol.https.allow=always" in config
+    assert "credential.helper=" in config
+
+
+def test_missing_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("devlens.ingest.git.shutil.which", lambda _name: None)
+
+    with pytest.raises(git.GitNotFoundError, match=r"git-scm\.com"):
+        git.git_executable()
+    assert git.head_info(Path.cwd()) == (None, None)
+
+
+@requires_git
+def test_clone_and_head_info(git_repo: Path, tmp_path: Path) -> None:
+    dest = tmp_path / "clone"
+
+    git.clone(git_repo.as_uri(), dest, timeout=60, _extra_config=["protocol.file.allow=always"])
+
+    commit, branch = git.head_info(dest)
+    assert commit == run_git(git_repo, "rev-parse", "HEAD")
+    assert branch == "main"
+    assert (dest / "src" / "pkg" / "app.py").is_file()
+
+
+@requires_git
+def test_file_transport_is_blocked(git_repo: Path, tmp_path: Path) -> None:
+    with pytest.raises(git.CloneError):
+        git.clone(git_repo.as_uri(), tmp_path / "clone", timeout=60)
+
+
+@requires_git
+def test_clone_timeout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def too_slow(*_args: object, **_kwargs: object) -> None:
+        raise subprocess.TimeoutExpired(cmd="git", timeout=1)
+
+    monkeypatch.setattr("devlens.ingest.git.subprocess.run", too_slow)
+
+    with pytest.raises(git.CloneTimeoutError, match="--timeout"):
+        git.clone("https://example.com/a/b", tmp_path / "clone", timeout=1)
+
+
+@pytest.mark.parametrize(
+    ("stderr", "expected"),
+    [
+        ("fatal: could not read Username for 'https://github.com'", "does not exist or is private"),
+        (
+            "remote: Repository not found.\nfatal: repository not found",
+            "does not exist or is private",
+        ),
+        ("fatal: unable to access: Could not resolve host", "Could not resolve host"),
+        ("", "unknown error"),
+    ],
+)
+def test_clone_messages(stderr: str, expected: str) -> None:
+    assert expected in git._clone_message("https://github.com/a/b", stderr)
+
+
+def test_head_info_outside_a_repository(tmp_path: Path) -> None:
+    assert git.head_info(tmp_path) == (None, None)

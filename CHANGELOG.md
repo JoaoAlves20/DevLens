@@ -7,6 +7,18 @@ project uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `devlens analyze <folder | https URL | owner/repo>`: safe ingestion following ADR 0006
+  (shallow clone with the system `git`, no hooks / submodules / LFS / credentials, only
+  `https`, size / file-count / time limits, symlinks never followed) (D-030, D-031).
+- Report contract (D-022): Pydantic models with `schema_version` 1.0, severity levels and
+  rule ids (D-032), and the JSON Schema in `schema/report.schema.json`.
+- The report lists every file with its size and status (ok, binary, too large, LFS pointer)
+  and everything that was skipped, with the reason (D-035).
+- Output: terminal summary, `--format json` and `-o report.json` (D-033); limits configurable
+  with `--max-size`, `--max-files`, `--timeout` and `--max-file-size` (D-034).
+- `docs/report-format.md` describing the report.
+
+### Added
 - `ROADMAP.md` with the scope of every session; GitHub milestones per version and one
   issue per Day (D-021).
 - ADR 0006: safe repository ingestion policy (D-023).

@@ -17,7 +17,7 @@ melhorar primeiro.
 (parsing, grafos de dependência, hashing e métricas), sempre aponta o arquivo e a linha
 exatos, e a mesma entrada sempre gera o mesmo relatório.
 
-> **Status:** em desenvolvimento inicial (v0.0.1). Veja o [roadmap](#roadmap).
+> **Status:** em desenvolvimento inicial (v0.0.1, o `analyze` já lê repositórios; os analisadores vêm a seguir). Veja o [roadmap](#roadmap).
 
 ## Funcionalidades planejadas
 
@@ -40,9 +40,18 @@ Outras linguagens podem ser adicionadas como plugins.
 ## Formas de uso
 
 ```bash
-devlens analyze https://github.com/owner/repo   # relatório na CLI (a partir do Dia 2)
+devlens analyze owner/repo                      # resumo no terminal
+devlens analyze https://gitlab.com/grupo/repo   # qualquer URL https:// pública de Git
+devlens analyze ./meu-projeto -o relatorio.json # uma pasta local, relatório salvo em JSON
+devlens analyze owner/repo --format json | jq . # JSON no stdout (o progresso vai para o stderr)
 devlens serve                                   # interface web local (a partir do Dia 14)
 ```
+
+Repositórios remotos são clonados de forma rasa numa pasta temporária, apagada no final, sem
+hooks, submódulos, LFS ou as suas credenciais do Git, e nada deles é executado
+([ADR 0006](docs/adr/0006-safe-repository-ingestion.md)). Os limites podem ser aumentados
+com `--max-size`, `--max-files`, `--timeout` e `--max-file-size`. O formato do relatório
+está descrito em [docs/report-format.md](docs/report-format.md).
 
 A interface web local segue um estilo "HUD" escuro, centrado no grafo
 ([direção visual](docs/design/visual-direction.md)).
@@ -64,6 +73,7 @@ uv run devlens --version
 uv run pytest                 # testes + cobertura
 uv run ruff check .           # lint
 uv run mypy                   # checagem de tipos estrita
+uv run python -m devlens.schema   # regenera schema/report.schema.json depois de mudar os modelos
 ```
 
 ## Como este projeto é construído
