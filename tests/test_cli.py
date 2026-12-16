@@ -1,9 +1,26 @@
+from __future__ import annotations
+
+import json
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+import typer
 from typer.testing import CliRunner
 
 from devlens import __version__
-from devlens.cli import app
+from devlens.cli import app, parse_size
+from devlens.report import Report
+from tests.conftest import requires_git, run_git
 
 runner = CliRunner()
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def plain(text: str) -> str:
+    """Output without colour codes (Typer colours its errors on GitHub Actions)."""
+    return _ANSI.sub("", text)
 
 
 def test_version_flag_prints_version() -> None:
@@ -24,3 +41,103 @@ def test_info_command_runs() -> None:
 
     assert result.exit_code == 0
     assert "DevLens" in result.output
+
+
+def test_analyze_prints_a_summary(sample_project: Path) -> None:
+    result = runner.invoke(app, ["analyze", str(sample_project), "--max-file-size", "2KB"])
+
+    assert result.exit_code == 0, result.output
+    assert "Files" in result.stdout
+    assert "1 binary, 1 lfs pointer, 1 too large" in result.stdout
+    assert "1 excluded directory, 1 submodule" in result.stdout
+
+
+def test_analyze_json_to_stdout_is_clean(sample_project: Path) -> None:
+    result = runner.invoke(app, ["analyze", str(sample_project), "--format", "json"])
+
+    assert result.exit_code == 0, result.output
+    report = Report.model_validate(json.loads(result.stdout))
+    assert report.source.kind == "local"
+    assert report.totals.files == 6
+    assert report.source.commit is None
+
+
+@requires_git
+def test_analyze_json_to_file_with_commit(git_repo: Path, tmp_path: Path) -> None:
+    out = tmp_path / "report.json"
+
+    result = runner.invoke(app, ["analyze", str(git_repo), "-o", str(out)])
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout == ""
+    report = Report.model_validate_json(out.read_text(encoding="utf-8"))
+    assert report.source.commit == run_git(git_repo, "rev-parse", "HEAD")
+    assert report.source.branch == "main"
+
+
+@requires_git
+def test_analyze_remote_uses_a_temporary_clone(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cloned_into: list[Path] = []
+
+    def fake_clone(url: str, dest: Path, *, timeout: float) -> None:
+        assert url == "https://github.com/owner/repo"
+        shutil.copytree(git_repo, dest)
+        cloned_into.append(dest)
+
+    monkeypatch.setattr("devlens.ingest.git.clone", fake_clone)
+
+    result = runner.invoke(app, ["analyze", "owner/repo", "--format", "json"])
+
+    assert result.exit_code == 0, result.output
+    report = Report.model_validate_json(result.stdout)
+    assert report.source.kind == "remote"
+    assert report.source.location == "https://github.com/owner/repo"
+    assert report.source.commit is not None
+    assert not cloned_into[0].parent.exists(), "the temporary clone must be deleted"
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["-o", "report.txt"], "--output"),
+        (["--format", "text", "-o", "report.json"], "--format"),
+        (["--max-size", "lots"], "not a size"),
+        (["--max-files", "0"], "--max-files"),
+    ],
+)
+def test_bad_options(sample_project: Path, args: list[str], message: str) -> None:
+    result = runner.invoke(app, ["analyze", str(sample_project), *args])
+
+    assert result.exit_code == 2
+    assert message in plain(result.output)
+
+
+def test_errors_are_messages_not_tracebacks(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["analyze", "http://example.com/a/b"])
+
+    assert result.exit_code == 1
+    assert "Only https://" in result.stderr
+    assert result.stdout == ""
+
+
+def test_limit_exceeded(sample_project: Path) -> None:
+    result = runner.invoke(app, ["analyze", str(sample_project), "--max-files", "2"])
+
+    assert result.exit_code == 1
+    assert "--max-files" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("500MB", 500 * 1024**2), ("2gb", 2 * 1024**3), ("1.5 KB", 1536), ("750", 750)],
+)
+def test_parse_size(text: str, expected: int) -> None:
+    assert parse_size(text) == expected
+
+
+@pytest.mark.parametrize("text", ["", "MB", "-1MB", "0", "10TB"])
+def test_parse_size_rejects(text: str) -> None:
+    with pytest.raises(typer.BadParameter):
+        parse_size(text)

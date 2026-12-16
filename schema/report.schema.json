@@ -1,0 +1,348 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.0.json",
+  "$defs": {
+    "FileEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "size_bytes": {
+          "minimum": 0,
+          "title": "Size Bytes",
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/FileStatus"
+        }
+      },
+      "required": [
+        "path",
+        "size_bytes",
+        "status"
+      ],
+      "title": "FileEntry",
+      "type": "object"
+    },
+    "FileStatus": {
+      "description": "Whether a file can be parsed by the analyzers.",
+      "enum": [
+        "ok",
+        "binary",
+        "too_large",
+        "lfs_pointer"
+      ],
+      "title": "FileStatus",
+      "type": "string"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "description": "One problem or observation, always pointing at evidence.",
+      "properties": {
+        "rule_id": {
+          "pattern": "^[a-z]+(\\.[a-z0-9]+(-[a-z0-9]+)*)+$",
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Location"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "rule_id",
+        "severity",
+        "message"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "description": "Ingestion limits in effect for this analysis (ADR 0006, D-034).",
+      "properties": {
+        "max_repo_bytes": {
+          "minimum": 1,
+          "title": "Max Repo Bytes",
+          "type": "integer"
+        },
+        "max_files": {
+          "minimum": 1,
+          "title": "Max Files",
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "minimum": 1,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        },
+        "max_file_bytes": {
+          "minimum": 1,
+          "title": "Max File Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_repo_bytes",
+        "max_files",
+        "timeout_seconds",
+        "max_file_bytes"
+      ],
+      "title": "Limits",
+      "type": "object"
+    },
+    "Location": {
+      "additionalProperties": false,
+      "description": "A place in the analyzed repository. Paths are relative and always use ``/``.",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line"
+        },
+        "end_line": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Line"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "Location",
+      "type": "object"
+    },
+    "Severity": {
+      "description": "How urgent a finding is (D-032). Maps to SARIF levels and to the UI badges.",
+      "enum": [
+        "info",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "SkipReason": {
+      "description": "Why something in the repository was not read at all (ADR 0006).",
+      "enum": [
+        "symlink",
+        "symlink_outside_root",
+        "submodule",
+        "excluded_directory",
+        "unreadable"
+      ],
+      "title": "SkipReason",
+      "type": "string"
+    },
+    "SkippedItem": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/SkipReason"
+        }
+      },
+      "required": [
+        "path",
+        "reason"
+      ],
+      "title": "SkippedItem",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "description": "What was analyzed.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "remote",
+            "local"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "location": {
+          "title": "Location",
+          "type": "string"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        }
+      },
+      "required": [
+        "kind",
+        "location"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "ToolInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "const": "devlens",
+          "default": "devlens",
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "title": "ToolInfo",
+      "type": "object"
+    },
+    "Totals": {
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "minimum": 0,
+          "title": "Files",
+          "type": "integer"
+        },
+        "bytes": {
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "skipped": {
+          "minimum": 0,
+          "title": "Skipped",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "files",
+        "bytes",
+        "skipped"
+      ],
+      "title": "Totals",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The full result of ``devlens analyze``.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "tool": {
+      "$ref": "#/$defs/ToolInfo"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/Source"
+    },
+    "limits": {
+      "$ref": "#/$defs/Limits"
+    },
+    "totals": {
+      "$ref": "#/$defs/Totals"
+    },
+    "files": {
+      "items": {
+        "$ref": "#/$defs/FileEntry"
+      },
+      "title": "Files",
+      "type": "array"
+    },
+    "skipped": {
+      "items": {
+        "$ref": "#/$defs/SkippedItem"
+      },
+      "title": "Skipped",
+      "type": "array"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Findings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "tool",
+    "generated_at",
+    "source",
+    "limits",
+    "totals",
+    "files",
+    "skipped"
+  ],
+  "title": "Report",
+  "type": "object"
+}

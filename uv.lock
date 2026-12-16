@@ -237,6 +237,7 @@ name = "devlens"
 version = "0.0.1"
 source = { editable = "." }
 dependencies = [
+    { name = "pydantic" },
     { name = "rich" },
     { name = "typer" },
 ]
@@ -252,6 +253,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "pydantic", specifier = ">=2.9" },
     { name = "rich", specifier = ">=13.7" },
     { name = "typer", specifier = ">=0.12" },
 ]
