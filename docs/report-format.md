@@ -6,8 +6,9 @@ all read this same structure.
 
 - Models: [`src/devlens/report.py`](../src/devlens/report.py)
 - JSON Schema: [`schema/report.schema.json`](../schema/report.schema.json)
-- Current `schema_version`: **1.2** (1.1 added `structure` and the `language`, `origin`
-  and `lines` of each file; 1.2 added `stack`)
+- Current `schema_version`: **1.3** (1.1 added `structure` and the `language`, `origin`
+  and `lines` of each file; 1.2 added `stack`; 1.3 added `graph`, the `functions` of each
+  file and the `gitignored` skip reason)
 
 ## Versioning
 
@@ -32,6 +33,7 @@ Consumers should check `schema_version` and accept any `1.x` version.
 | `skipped` | Everything that was not read, sorted by path (see below) |
 | `structure` | Languages, lines of code, folders, largest files and project hygiene (see below) |
 | `stack` | Declared dependencies and detected technologies (see below) |
+| `graph` | Who imports whom: files, edges and external imports (see below) |
 | `findings` | Problems and observations (see below) |
 
 Paths are always relative to the repository root and use `/`, on every operating system.
@@ -46,7 +48,10 @@ Apart from `generated_at`, the same input produces the same report.
   "status": "ok",
   "language": "Python",
   "origin": "authored",
-  "lines": { "code": 61, "comment": 8, "blank": 12 }
+  "lines": { "code": 61, "comment": 8, "blank": 12 },
+  "functions": [
+    { "name": "Parser.parse", "line": 14, "end_line": 40, "code_lines": 22, "complexity": 6 }
+  ]
 }
 ```
 
@@ -58,6 +63,12 @@ Apart from `generated_at`, the same input produces the same report.
 - **`origin`** (D-037): `authored`, `generated` (lockfiles, `dist/`, `coverage/`, `*.min.js`,
   files whose first lines say `@generated` or `DO NOT EDIT`...) or `vendored` (`vendor/`,
   `third_party/`...). Only `authored` files count in `structure`.
+- **`functions`** (D-024, D-049): present for the files a language plugin parsed (Python
+  today), sorted by line. `name` is qualified by the enclosing classes and functions
+  (`Parser.parse`, `main.helper`); `code_lines` counts like `lines.code`; `complexity` is the
+  cyclomatic complexity, with the same numbers as Radon (D-048): 1, plus one for each `if`,
+  `elif`, ternary, `for`, `while`, `except`, `case`, `assert`, `and` / `or`, comprehension
+  `for` / `if`, and `else` after a loop or a `try`. Nested functions are measured on their own.
 
 | `status` | Meaning |
 |---|---|
@@ -79,8 +90,12 @@ Apart from `generated_at`, the same input produces the same report.
 | `submodule` | Git submodule; not cloned |
 | `excluded_directory` | Dependency or cache folder (`node_modules`, `.venv`, `__pycache__`, ...) |
 | `unreadable` | The file or folder could not be read |
+| `gitignored` | Ignored by the repository's `.gitignore` rules (D-050); a folder is listed once |
 
-The `.git` folder is always ignored and not listed.
+The `.git` folder is always ignored and not listed. `gitignored` applies when the analyzed
+folder is a Git repository: what `git ls-files --others --ignored --exclude-standard` lists is
+skipped. Tracked files are always analyzed, and only the repository's own rules apply
+(`.gitignore` files and `.git/info/exclude`), never the user's global Git configuration.
 
 ## Structure
 
@@ -169,6 +184,44 @@ as declared.
 
 Python names are normalized (`Flask_SQLAlchemy` → `flask-sqlalchemy`). Ecosystem names match
 OSV.dev. Manifests inside vendored folders are ignored.
+
+## Graph
+
+```json
+{
+  "nodes": ["src/app/__init__.py", "src/app/cli.py", "src/app/core.py"],
+  "edges": [
+    { "source": "src/app/cli.py", "target": "src/app/core.py",
+      "imports": [ { "module": ".core", "line": 3 } ] }
+  ],
+  "external": [
+    { "path": "src/app/cli.py", "line": 1, "module": "argparse", "kind": "stdlib", "package": null },
+    { "path": "src/app/core.py", "line": 2, "module": "yaml", "kind": "third_party", "package": "PyYAML" }
+  ]
+}
+```
+
+| Field | Description |
+|---|---|
+| `nodes` | Every parsed file, sorted by path: `ok` files of a supported language that are not vendored |
+| `edges` | `source` imports `target`, both files of the repository; `imports` lists the statements, as written, sorted by line. Sorted by source, then target |
+| `external` | Imports that are not files of the repository, one per file and module, sorted by path and line |
+
+Supported languages: **Python** (JavaScript / TypeScript and Ruby follow, see the roadmap).
+
+**How Python imports are resolved** (D-047). Each file belongs to a *root*: the folder above
+its top-level package (the first parent folder without `__init__.py`). That covers the `src/`
+layout, monorepos with several projects and folders of scripts. An absolute import is looked
+up under every root, the one closest to the importing file first, then the repository root;
+relative imports start from the importing file's package. `from pkg import name` points to
+`pkg/name.py` when it is a submodule, to `pkg/__init__.py` otherwise; `.py` wins over `.pyi`.
+An import of a folder without any file (a namespace package) is neither an edge nor external.
+
+| `kind` | Meaning |
+|---|---|
+| `stdlib` | The Python standard library (any version from 3.0; local files shadow it only in the importing file's own root) |
+| `third_party` | Provided by a declared PyPI dependency (`package`); known differences between import and distribution names are handled (`yaml` → `PyYAML`, `cv2` → `opencv-python`...) |
+| `unresolved` | Not a file of the repository, not the standard library, not a declared dependency: an undeclared dependency, a typo, or a module created at run time |
 
 ## Findings
 

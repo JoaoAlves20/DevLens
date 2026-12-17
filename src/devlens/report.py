@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "1.2"
+SCHEMA_VERSION = "1.3"
 
 #: Rule ids are grouped by area (D-032): ``structure.large-file``, ``architecture.cycle``.
 RULE_ID_PATTERN = r"^[a-z]+(\.[a-z0-9]+(-[a-z0-9]+)*)+$"
@@ -110,6 +110,19 @@ class LineCounts(_Model):
     blank: Annotated[int, Field(ge=0)]
 
 
+class Function(_Model):
+    """A function or method defined in a file (D-024, D-048)."""
+
+    #: Qualified by the enclosing classes and functions: ``Parser.parse``, ``main.helper``.
+    name: str
+    line: Annotated[int, Field(ge=1)]
+    end_line: Annotated[int, Field(ge=1)]
+    #: Code lines of its body, counted like the file's ``lines.code`` (D-036).
+    code_lines: Annotated[int, Field(ge=0)]
+    #: Cyclomatic (McCabe) complexity: 1 + one per decision point (D-048).
+    complexity: Annotated[int, Field(ge=1)]
+
+
 class FileEntry(_Model):
     path: str
     size_bytes: Annotated[int, Field(ge=0)]
@@ -119,6 +132,8 @@ class FileEntry(_Model):
     origin: FileOrigin = FileOrigin.AUTHORED
     #: Present for ``ok`` files in a known language.
     lines: LineCounts | None = None
+    #: Present for the files a language plugin parsed (schema 1.3, D-049), sorted by line.
+    functions: list[Function] | None = None
 
 
 class SkipReason(StrEnum):
@@ -128,6 +143,8 @@ class SkipReason(StrEnum):
     SYMLINK_OUTSIDE_ROOT = "symlink_outside_root"
     SUBMODULE = "submodule"
     EXCLUDED_DIRECTORY = "excluded_directory"
+    #: Ignored by the repository's ``.gitignore`` (D-050); folders are listed once.
+    GITIGNORED = "gitignored"
     UNREADABLE = "unreadable"
 
 
@@ -279,10 +296,59 @@ class Stack(_Model):
     dependencies: list[Dependency]
 
 
+class ImportRef(_Model):
+    """One import statement, written as in the source (``devlens.report``, ``..utils``)."""
+
+    module: str
+    line: Annotated[int, Field(ge=1)]
+
+
+class Edge(_Model):
+    """``source`` imports ``target``: both are files of the repository."""
+
+    source: str
+    target: str
+    #: The statements that create the edge, sorted by line.
+    imports: list[ImportRef]
+
+
+class ImportKind(StrEnum):
+    """What an import that is not a file of the repository refers to (D-047)."""
+
+    #: The Python standard library.
+    STDLIB = "stdlib"
+    #: A dependency declared in a manifest (``stack.dependencies``).
+    THIRD_PARTY = "third_party"
+    #: Neither: not found in the repository, the standard library or the declared dependencies.
+    UNRESOLVED = "unresolved"
+
+
+class ExternalImport(_Model):
+    """An import that does not point to a file of the repository; one per file and module."""
+
+    path: str
+    line: Annotated[int, Field(ge=1)]
+    module: str
+    kind: ImportKind
+    #: The declared dependency that provides it, for ``third_party`` imports.
+    package: str | None = None
+
+
+class Graph(_Model):
+    """Day 5: who imports whom (D-049)."""
+
+    #: Every parsed file, sorted by path.
+    nodes: list[str]
+    #: Sorted by source, then target.
+    edges: list[Edge]
+    #: Sorted by path, then line.
+    external: list[ExternalImport]
+
+
 class Report(_Model):
     """The full result of ``devlens analyze``."""
 
-    schema_version: Literal["1.2"] = "1.2"
+    schema_version: Literal["1.3"] = "1.3"
     tool: ToolInfo
     generated_at: datetime
     source: Source
@@ -296,4 +362,6 @@ class Report(_Model):
     structure: Structure | None = None
     #: Added in schema 1.2 (Day 4).
     stack: Stack | None = None
+    #: Added in schema 1.3 (Day 5).
+    graph: Graph | None = None
     findings: list[Finding] = Field(default_factory=list)

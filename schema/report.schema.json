@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.2.json",
+  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.3.json",
   "$defs": {
     "Dependency": {
       "additionalProperties": false,
@@ -98,6 +98,76 @@
       "title": "Ecosystem",
       "type": "string"
     },
+    "Edge": {
+      "additionalProperties": false,
+      "description": "``source`` imports ``target``: both are files of the repository.",
+      "properties": {
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "imports": {
+          "items": {
+            "$ref": "#/$defs/ImportRef"
+          },
+          "title": "Imports",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "imports"
+      ],
+      "title": "Edge",
+      "type": "object"
+    },
+    "ExternalImport": {
+      "additionalProperties": false,
+      "description": "An import that does not point to a file of the repository; one per file and module.",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "module": {
+          "title": "Module",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ImportKind"
+        },
+        "package": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Package"
+        }
+      },
+      "required": [
+        "path",
+        "line",
+        "module",
+        "kind"
+      ],
+      "title": "ExternalImport",
+      "type": "object"
+    },
     "FileEntry": {
       "additionalProperties": false,
       "properties": {
@@ -139,6 +209,21 @@
             }
           ],
           "default": null
+        },
+        "functions": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Function"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Functions"
         }
       },
       "required": [
@@ -206,6 +291,79 @@
       "title": "Finding",
       "type": "object"
     },
+    "Function": {
+      "additionalProperties": false,
+      "description": "A function or method defined in a file (D-024, D-048).",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "end_line": {
+          "minimum": 1,
+          "title": "End Line",
+          "type": "integer"
+        },
+        "code_lines": {
+          "minimum": 0,
+          "title": "Code Lines",
+          "type": "integer"
+        },
+        "complexity": {
+          "minimum": 1,
+          "title": "Complexity",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "line",
+        "end_line",
+        "code_lines",
+        "complexity"
+      ],
+      "title": "Function",
+      "type": "object"
+    },
+    "Graph": {
+      "additionalProperties": false,
+      "description": "Day 5: who imports whom (D-049).",
+      "properties": {
+        "nodes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/Edge"
+          },
+          "title": "Edges",
+          "type": "array"
+        },
+        "external": {
+          "items": {
+            "$ref": "#/$defs/ExternalImport"
+          },
+          "title": "External",
+          "type": "array"
+        }
+      },
+      "required": [
+        "nodes",
+        "edges",
+        "external"
+      ],
+      "title": "Graph",
+      "type": "object"
+    },
     "HygieneCheck": {
       "additionalProperties": false,
       "description": "One item of the project hygiene checklist (D-038).",
@@ -250,6 +408,37 @@
       ],
       "title": "HygieneStatus",
       "type": "string"
+    },
+    "ImportKind": {
+      "description": "What an import that is not a file of the repository refers to (D-047).",
+      "enum": [
+        "stdlib",
+        "third_party",
+        "unresolved"
+      ],
+      "title": "ImportKind",
+      "type": "string"
+    },
+    "ImportRef": {
+      "additionalProperties": false,
+      "description": "One import statement, written as in the source (``devlens.report``, ``..utils``).",
+      "properties": {
+        "module": {
+          "title": "Module",
+          "type": "string"
+        },
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "module",
+        "line"
+      ],
+      "title": "ImportRef",
+      "type": "object"
     },
     "LanguageStats": {
       "additionalProperties": false,
@@ -438,6 +627,7 @@
         "symlink_outside_root",
         "submodule",
         "excluded_directory",
+        "gitignored",
         "unreadable"
       ],
       "title": "SkipReason",
@@ -700,8 +890,8 @@
   "description": "The full result of ``devlens analyze``.",
   "properties": {
     "schema_version": {
-      "const": "1.2",
-      "default": "1.2",
+      "const": "1.3",
+      "default": "1.3",
       "title": "Schema Version",
       "type": "string"
     },
@@ -751,6 +941,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/Stack"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "graph": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Graph"
         },
         {
           "type": "null"

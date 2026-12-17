@@ -6,6 +6,24 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Code analysis (Day 5): a language plugin interface (D-046) and the Python plugin, built on
+  tree-sitter (D-045).
+- Python import graph: every import resolved to the files of the repository (absolute,
+  relative, packages, `src/` layouts and monorepos); the others are classified as standard
+  library, third-party (a declared dependency) or unresolved (D-047).
+- Functions per file (D-024): qualified name, lines, code lines and cyclomatic complexity, the
+  same numbers as Radon (D-048).
+- Report schema 1.3: `files[].functions` and the new `graph` section (D-049).
+- The terminal summary shows the modules, the import edges, the external imports, the most
+  imported files and the most complex functions.
+- Local Git repositories: files and folders ignored by `.gitignore` are skipped with the new
+  reason `gitignored` (D-050).
+
+### Fixed
+- `--format json` on stdout failed on Windows consoles when the report had characters outside
+  the console's code page; the JSON is now always written as UTF-8.
+
 ## [0.1.0] - 2026-12-17
 
 First release on PyPI, as `devlens-analyzer` (D-041).

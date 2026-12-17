@@ -19,11 +19,15 @@ from rich.tree import Tree
 
 from devlens import __version__
 from devlens.analyze import DEFAULT_LIMITS, MB, analyze
+from devlens.code import most_imported
 from devlens.errors import DevLensError
 from devlens.report import (
     DirectoryStats,
+    FileEntry,
     FileStatus,
+    Graph,
     HygieneStatus,
+    ImportKind,
     Limits,
     Report,
     Severity,
@@ -143,7 +147,8 @@ def analyze_command(
             output.write_text(payload, encoding="utf-8", newline="\n")
             err_console.print(f"Report written to [bold]{output}[/bold]")
         else:
-            typer.echo(payload, nl=False)
+            # Bytes, so the JSON stays UTF-8 whatever the console encoding (cp1252 on Windows).
+            typer.echo(payload.encode("utf-8"), nl=False)
         return
     _print_summary(report)
 
@@ -198,6 +203,8 @@ def _print_summary(report: Report) -> None:
         _print_technologies(report.stack)
     if report.structure:
         _print_structure(report.structure)
+    if report.graph and report.graph.nodes:
+        _print_code(report.graph, report.files)
     _print_findings(report)
     console.print("\n[dim]Use --format json for the full report.[/dim]")
 
@@ -343,6 +350,58 @@ def _tree(directories: list[DirectoryStats]) -> Tree:
     return tree
 
 
+def _print_code(graph: Graph, files: list[FileEntry]) -> None:
+    """Day 5: the import graph and the most complex functions."""
+    kinds = Counter(e.kind for e in graph.external)
+    functions = [
+        (fn.complexity, path, fn.name, fn.line)
+        for path, fns in ((f.path, f.functions) for f in files)
+        if fns
+        for fn in fns
+    ]
+    grid = Table.grid(padding=(0, 2))
+    grid.add_column(style="bold")
+    grid.add_column()
+    grid.add_row(
+        "Modules", f"{len(graph.nodes):,} parsed, {_plural(len(graph.edges), 'import edge')}"
+    )
+    grid.add_row("Functions", f"{len(functions):,}")
+    external = ", ".join(
+        f"{kinds[kind]:,} {label}"
+        for kind, label in (
+            (ImportKind.STDLIB, "standard library"),
+            (ImportKind.THIRD_PARTY, "third-party"),
+            (ImportKind.UNRESOLVED, "[yellow]unresolved[/yellow]"),
+        )
+        if kinds[kind]
+    )
+    if external:
+        grid.add_row("External imports", external)
+    console.print()
+    console.print(Group("[bold]Code[/bold]", grid))
+
+    imported = most_imported(graph, TOP_FILES)
+    if imported:
+        table = Table(title="Most imported files", title_justify="left", title_style="bold")
+        table.add_column("File")
+        table.add_column("Imported by", justify="right")
+        for path, count in imported:
+            table.add_row(path, _plural(count, "file"))
+        console.print()
+        console.print(table)
+
+    complex_functions = sorted(functions, key=lambda f: (-f[0], f[1], f[3]))[:TOP_FILES]
+    if complex_functions:
+        table = Table(title="Most complex functions", title_justify="left", title_style="bold")
+        table.add_column("Function")
+        table.add_column("File")
+        table.add_column("Complexity", justify="right")
+        for complexity, path, name, line in complex_functions:
+            table.add_row(name, f"{path}:{line}", str(complexity))
+        console.print()
+        console.print(table)
+
+
 def _print_findings(report: Report) -> None:
     if not report.findings:
         return
@@ -383,4 +442,5 @@ def info() -> None:
     console.print("Analyzers:")
     console.print("  structure: languages, lines of code, folders, largest files, hygiene")
     console.print("  stack: declared dependencies, frameworks, tools, CI and containers")
-    console.print("Next: import graphs and architecture metrics.")
+    console.print("  code: Python import graph, functions and their complexity")
+    console.print("Next: JavaScript / TypeScript and Ruby, architecture metrics.")

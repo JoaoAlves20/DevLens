@@ -2,6 +2,7 @@
 
 - Symlinks (and Windows junctions) are never followed; each one is reported as skipped.
 - ``.git`` is ignored; submodules and common dependency / cache folders are reported as skipped.
+- Paths in ``ignored`` (the repository's ``.gitignore`` rules, D-050) are reported as skipped.
 - Only the first bytes of each file are read, to tell text, binary and LFS pointers apart.
 - The repository is rejected as soon as it exceeds the file-count or size limit.
 """
@@ -54,7 +55,7 @@ class Inventory:
     total_bytes: int = 0
 
 
-def walk(root: Path, limits: Limits) -> Inventory:
+def walk(root: Path, limits: Limits, ignored: frozenset[str] = frozenset()) -> Inventory:
     root = root.resolve()
     submodules = _submodule_paths(root)
     inventory = Inventory()
@@ -69,7 +70,7 @@ def walk(root: Path, limits: Limits) -> Inventory:
             )
             continue
         for entry in entries:
-            _visit(root, Path(entry.path), entry, submodules, limits, inventory, pending)
+            _visit(root, Path(entry.path), entry, (submodules, ignored), limits, inventory, pending)
 
     inventory.files.sort(key=lambda f: f.path)
     inventory.skipped.sort(key=lambda s: s.path)
@@ -80,7 +81,7 @@ def _visit(
     root: Path,
     path: Path,
     entry: os.DirEntry[str],
-    submodules: frozenset[str],
+    special: tuple[frozenset[str], frozenset[str]],
     limits: Limits,
     inventory: Inventory,
     pending: list[Path],
@@ -94,15 +95,21 @@ def _visit(
         return
     if entry.name == ".git":
         return
+    submodules, ignored = special
     if entry.is_dir(follow_symlinks=False):
         if rel in submodules:
             inventory.skipped.append(SkippedItem(path=rel, reason=SkipReason.SUBMODULE))
         elif entry.name in EXCLUDED_DIRS:
             inventory.skipped.append(SkippedItem(path=rel, reason=SkipReason.EXCLUDED_DIRECTORY))
+        elif rel in ignored:
+            inventory.skipped.append(SkippedItem(path=rel, reason=SkipReason.GITIGNORED))
         else:
             pending.append(path)
         return
     if not entry.is_file(follow_symlinks=False):
+        return
+    if rel in ignored:
+        inventory.skipped.append(SkippedItem(path=rel, reason=SkipReason.GITIGNORED))
         return
 
     try:
