@@ -1,7 +1,57 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.1.json",
+  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.2.json",
   "$defs": {
+    "Dependency": {
+      "additionalProperties": false,
+      "description": "A package declared in a manifest (D-043). Nothing is resolved or installed.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "ecosystem": {
+          "$ref": "#/$defs/Ecosystem"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        },
+        "scope": {
+          "$ref": "#/$defs/DependencyScope"
+        },
+        "manifest": {
+          "title": "Manifest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "ecosystem",
+        "scope",
+        "manifest"
+      ],
+      "title": "Dependency",
+      "type": "object"
+    },
+    "DependencyScope": {
+      "enum": [
+        "runtime",
+        "dev",
+        "optional",
+        "peer"
+      ],
+      "title": "DependencyScope",
+      "type": "string"
+    },
     "DirectoryStats": {
       "additionalProperties": false,
       "description": "One folder, with the totals of everything below it. The root is ``\".\"``.",
@@ -34,6 +84,19 @@
       ],
       "title": "DirectoryStats",
       "type": "object"
+    },
+    "Ecosystem": {
+      "description": "Package registries, named as in OSV.dev (used by the vulnerability checks of Day 11).",
+      "enum": [
+        "PyPI",
+        "npm",
+        "RubyGems",
+        "Go",
+        "crates.io",
+        "Packagist"
+      ],
+      "title": "Ecosystem",
+      "type": "string"
     },
     "FileEntry": {
       "additionalProperties": false,
@@ -446,6 +509,32 @@
       "title": "Source",
       "type": "object"
     },
+    "Stack": {
+      "additionalProperties": false,
+      "description": "Day 4: what the repository is built with.",
+      "properties": {
+        "technologies": {
+          "items": {
+            "$ref": "#/$defs/Technology"
+          },
+          "title": "Technologies",
+          "type": "array"
+        },
+        "dependencies": {
+          "items": {
+            "$ref": "#/$defs/Dependency"
+          },
+          "title": "Dependencies",
+          "type": "array"
+        }
+      },
+      "required": [
+        "technologies",
+        "dependencies"
+      ],
+      "title": "Stack",
+      "type": "object"
+    },
     "Structure": {
       "additionalProperties": false,
       "description": "Day 3: what the repository is made of.",
@@ -504,6 +593,61 @@
       "title": "Structure",
       "type": "object"
     },
+    "Technology": {
+      "additionalProperties": false,
+      "description": "A framework, tool or service the repository uses, always with evidence (D-042).",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "category": {
+          "$ref": "#/$defs/TechnologyCategory"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "category",
+        "evidence"
+      ],
+      "title": "Technology",
+      "type": "object"
+    },
+    "TechnologyCategory": {
+      "enum": [
+        "framework",
+        "library",
+        "database",
+        "testing",
+        "quality",
+        "build",
+        "package_manager",
+        "ci",
+        "container",
+        "infrastructure"
+      ],
+      "title": "TechnologyCategory",
+      "type": "string"
+    },
     "ToolInfo": {
       "additionalProperties": false,
       "properties": {
@@ -556,8 +700,8 @@
   "description": "The full result of ``devlens analyze``.",
   "properties": {
     "schema_version": {
-      "const": "1.1",
-      "default": "1.1",
+      "const": "1.2",
+      "default": "1.2",
       "title": "Schema Version",
       "type": "string"
     },
@@ -596,6 +740,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/Structure"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "stack": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Stack"
         },
         {
           "type": "null"

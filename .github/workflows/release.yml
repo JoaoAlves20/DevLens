@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/devlens/
+      url: https://pypi.org/project/devlens-analyzer/
     permissions:
       id-token: write
     steps:

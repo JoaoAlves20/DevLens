@@ -6,8 +6,8 @@ all read this same structure.
 
 - Models: [`src/devlens/report.py`](../src/devlens/report.py)
 - JSON Schema: [`schema/report.schema.json`](../schema/report.schema.json)
-- Current `schema_version`: **1.1** (1.1 added `structure` and the `language`, `origin`
-  and `lines` of each file)
+- Current `schema_version`: **1.2** (1.1 added `structure` and the `language`, `origin`
+  and `lines` of each file; 1.2 added `stack`)
 
 ## Versioning
 
@@ -31,6 +31,7 @@ Consumers should check `schema_version` and accept any `1.x` version.
 | `files` | Every regular file, sorted by path (see below) |
 | `skipped` | Everything that was not read, sorted by path (see below) |
 | `structure` | Languages, lines of code, folders, largest files and project hygiene (see below) |
+| `stack` | Declared dependencies and detected technologies (see below) |
 | `findings` | Problems and observations (see below) |
 
 Paths are always relative to the repository root and use `/`, on every operating system.
@@ -127,6 +128,48 @@ The `.git` folder is always ignored and not listed.
 
 `status` is `present`, `missing` or `not_applicable`; `evidence` lists up to five paths.
 
+## Stack
+
+```json
+{
+  "technologies": [
+    { "name": "Ruby on Rails", "category": "framework", "version": "8.1.4.1",
+      "evidence": ["Gemfile", "config/application.rb"] },
+    { "name": "GitHub Actions", "category": "ci", "version": null,
+      "evidence": [".github/workflows/ci.yml"] }
+  ],
+  "dependencies": [
+    { "name": "rails", "ecosystem": "RubyGems", "version": "8.1.4.1",
+      "scope": "runtime", "manifest": "Gemfile" }
+  ]
+}
+```
+
+**Technologies** ([D-042](../DECISIONS.md)) come from the catalog in
+[`catalog.py`](../src/devlens/stack/catalog.py): a technology is reported when one of its
+packages is declared or one of its files exists. `version` is the range declared for it (a
+runtime declaration wins), `evidence` lists up to five files. `category` is one of
+`framework`, `library`, `database`, `testing`, `quality`, `build`, `package_manager`, `ci`,
+`container` or `infrastructure`; the list is sorted by category, then name.
+
+**Dependencies** ([D-043](../DECISIONS.md)) are every package declared in these manifests,
+sorted by manifest, then name. Nothing is resolved or installed; `version` is written exactly
+as declared.
+
+| Manifest | `ecosystem` | Scopes |
+|---|---|---|
+| `pyproject.toml` (PEP 621, `[dependency-groups]`, Poetry) | `PyPI` | `runtime`, `optional` (extras), `dev` (groups) |
+| `requirements*.txt`, `requirements/*.txt` | `PyPI` | `dev` when the file name says `dev`, `test`, `lint` or `doc`; `runtime` otherwise |
+| `Pipfile` | `PyPI` | `runtime`, `dev` |
+| `package.json` | `npm` | `runtime`, `dev`, `optional`, `peer` |
+| `Gemfile` (plain `gem "name"` lines) | `RubyGems` | `dev` inside `:development` / `:test` groups, `runtime` otherwise |
+| `go.mod` (direct requirements, not `// indirect`) | `Go` | `runtime` |
+| `Cargo.toml` | `crates.io` | `runtime`, `dev` (dev and build dependencies) |
+| `composer.json` (not `php` / `ext-*`) | `Packagist` | `runtime`, `dev` |
+
+Python names are normalized (`Flask_SQLAlchemy` → `flask-sqlalchemy`). Ecosystem names match
+OSV.dev. Manifests inside vendored folders are ignored.
+
 ## Findings
 
 ```json
@@ -152,3 +195,4 @@ The `.git` folder is always ignored and not listed.
 | `structure.missing-readme`, `-license`, `-tests`, `-ci` | `low` | The hygiene item is missing (D-038) |
 | `structure.missing-lockfile` | `low` | A package manifest has no lockfile; `location` is the manifest |
 | `structure.missing-docs`, `-changelog`, `-contributing` | `info` | The hygiene item is missing |
+| `stack.invalid-manifest` | `low` | A manifest is not valid JSON / TOML; `location` is the manifest |

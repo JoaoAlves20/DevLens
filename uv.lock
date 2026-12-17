@@ -233,8 +233,8 @@ wheels = [
 ]
 
 [[package]]
-name = "devlens"
-version = "0.0.1"
+name = "devlens-analyzer"
+version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "pydantic" },

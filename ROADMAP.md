@@ -14,7 +14,7 @@ The scope of a Day can change: when it does, the change is a decision recorded i
 | 1.5 | Foundation hardening: D-021 – D-029, ADR 0006, roadmap, CI on 3 OSes, Dependabot, release workflow, visual direction | v0.1.0 | [#3](https://github.com/JoaoAlves20/DevLens/issues/3) | Done |
 | 2 | `devlens analyze`, safe ingestion (ADR 0006), report contract (D-022), JSON output | v0.1.0 | [#4](https://github.com/JoaoAlves20/DevLens/issues/4) | Done |
 | 3 | Structure: tree, lines of code per language, largest files, project hygiene | v0.1.0 | [#5](https://github.com/JoaoAlves20/DevLens/issues/5) | Done |
-| 4 | Technology detection from manifests · **release v0.1.0** | v0.1.0 | [#6](https://github.com/JoaoAlves20/DevLens/issues/6) | Planned |
+| 4 | Technology detection from manifests · **release v0.1.0** | v0.1.0 | [#6](https://github.com/JoaoAlves20/DevLens/issues/6) | In review |
 | 5 | Language plugin interface, tree-sitter, Python import graph, functions per file | v0.2.0 | [#7](https://github.com/JoaoAlves20/DevLens/issues/7) | Planned |
 | 6 | JavaScript / TypeScript import graph | v0.2.0 | [#8](https://github.com/JoaoAlves20/DevLens/issues/8) | Planned |
 | 7 | Ruby and Rails: `require` + Zeitwerk constant inference | v0.2.0 | [#9](https://github.com/JoaoAlves20/DevLens/issues/9) | Planned |

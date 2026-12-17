@@ -157,3 +157,19 @@ def test_analyze_summary_shows_structure(sample_project: Path) -> None:
     assert "Project hygiene" in out
     assert "structure.large-file" in out
     assert "structure.missing-tests" in out
+
+
+def test_analyze_summary_shows_technologies(sample_project: Path) -> None:
+    (sample_project / "package.json").write_text(
+        '{"dependencies": {"react": "^19.0.0"}, "devDependencies": {"vite": "^8.0.0"}}',
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["analyze", str(sample_project)])
+
+    out = plain(result.stdout)
+    assert result.exit_code == 0, result.output
+    assert "2 declared (1 dev, 1 runtime) in 1 manifest" in out
+    assert "Technologies" in out
+    assert "React ^19.0.0" in out
+    assert "structure.missing-lockfile" in out

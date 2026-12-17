@@ -6,7 +6,20 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-17
+
+First release on PyPI, as `devlens-analyzer` (D-041).
+
 ### Added
+- Stack analysis (Day 4): every dependency declared in `pyproject.toml`, `requirements*.txt`,
+  `Pipfile`, `package.json`, `Gemfile`, `go.mod`, `Cargo.toml` and `composer.json`, with its
+  version range and scope (D-043); nothing is executed or installed.
+- Technology detection from those dependencies and from configuration files: about 90
+  frameworks, libraries, databases, test and quality tools, package managers, CI services,
+  containers and infrastructure tools, each one with the files that prove it (D-042).
+- `stack.invalid-manifest` finding for manifests that cannot be parsed.
+- The terminal summary shows the dependencies and the technologies by category.
+- Report schema 1.2 (only new optional fields).
 - Structure analysis (Day 3): every file gets its `language`, `origin` and `lines` (code /
   comment / blank) from DevLens's own counter (D-036); the new `structure` section of the
   report has the totals, the main language, the languages, every folder with its totals
@@ -16,8 +29,6 @@ project uses [Semantic Versioning](https://semver.org/).
 - The terminal summary shows the languages, the largest files, the folder tree, the hygiene
   checklist and the findings.
 - Report schema 1.1 (only new optional fields; 1.0 consumers keep working).
-
-### Added
 - `devlens analyze <folder | https URL | owner/repo>`: safe ingestion following ADR 0006
   (shallow clone with the system `git`, no hooks / submodules / LFS / credentials, only
   `https`, size / file-count / time limits, symlinks never followed) (D-030, D-031).
@@ -28,8 +39,6 @@ project uses [Semantic Versioning](https://semver.org/).
 - Output: terminal summary, `--format json` and `-o report.json` (D-033); limits configurable
   with `--max-size`, `--max-files`, `--timeout` and `--max-file-size` (D-034).
 - `docs/report-format.md` describing the report.
-
-### Added
 - `ROADMAP.md` with the scope of every session; GitHub milestones per version and one
   issue per Day (D-021).
 - ADR 0006: safe repository ingestion policy (D-023).
@@ -40,6 +49,8 @@ project uses [Semantic Versioning](https://semver.org/).
 - `.gitattributes` normalizing line endings to LF.
 
 ### Changed
+- The distribution is named `devlens-analyzer` on PyPI; the command and the import package
+  stay `devlens` (D-041).
 - CI also runs the tests on Windows and macOS (Python 3.12) (D-025); the macOS job is
   informational and never blocks a PR (D-029).
 - GitHub Actions pinned by commit SHA and updated to their latest releases (D-026).

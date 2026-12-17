@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "1.1"
+SCHEMA_VERSION = "1.2"
 
 #: Rule ids are grouped by area (D-032): ``structure.large-file``, ``architecture.cycle``.
 RULE_ID_PATTERN = r"^[a-z]+(\.[a-z0-9]+(-[a-z0-9]+)*)+$"
@@ -213,10 +213,76 @@ class Structure(_Model):
     hygiene: list[HygieneCheck]
 
 
+class Ecosystem(StrEnum):
+    """Package registries, named as in OSV.dev (used by the vulnerability checks of Day 11)."""
+
+    PYPI = "PyPI"
+    NPM = "npm"
+    RUBYGEMS = "RubyGems"
+    GO = "Go"
+    CRATES_IO = "crates.io"
+    PACKAGIST = "Packagist"
+
+
+class DependencyScope(StrEnum):
+    RUNTIME = "runtime"
+    #: Development and test dependencies (``devDependencies``, ``[dependency-groups]``...).
+    DEV = "dev"
+    #: Extras and ``optionalDependencies``.
+    OPTIONAL = "optional"
+    #: ``peerDependencies``.
+    PEER = "peer"
+
+
+class Dependency(_Model):
+    """A package declared in a manifest (D-043). Nothing is resolved or installed."""
+
+    name: str
+    ecosystem: Ecosystem
+    #: The version or range exactly as declared (``>=2.9``, ``^19.0.0``); ``None`` when absent.
+    version: str | None = None
+    scope: DependencyScope
+    #: The manifest that declares it.
+    manifest: str
+
+
+class TechnologyCategory(StrEnum):
+    FRAMEWORK = "framework"
+    LIBRARY = "library"
+    DATABASE = "database"
+    TESTING = "testing"
+    QUALITY = "quality"
+    BUILD = "build"
+    PACKAGE_MANAGER = "package_manager"
+    CI = "ci"
+    CONTAINER = "container"
+    INFRASTRUCTURE = "infrastructure"
+
+
+class Technology(_Model):
+    """A framework, tool or service the repository uses, always with evidence (D-042)."""
+
+    name: str
+    category: TechnologyCategory
+    #: The version range declared for it, when it comes from a dependency.
+    version: str | None = None
+    #: Files that prove it (at most five).
+    evidence: list[str]
+
+
+class Stack(_Model):
+    """Day 4: what the repository is built with."""
+
+    #: Sorted by category, then name.
+    technologies: list[Technology]
+    #: Every declared dependency, sorted by manifest, then name.
+    dependencies: list[Dependency]
+
+
 class Report(_Model):
     """The full result of ``devlens analyze``."""
 
-    schema_version: Literal["1.1"] = "1.1"
+    schema_version: Literal["1.2"] = "1.2"
     tool: ToolInfo
     generated_at: datetime
     source: Source
@@ -228,4 +294,6 @@ class Report(_Model):
     skipped: list[SkippedItem]
     #: Added in schema 1.1 (Day 3).
     structure: Structure | None = None
+    #: Added in schema 1.2 (Day 4).
+    stack: Stack | None = None
     findings: list[Finding] = Field(default_factory=list)
