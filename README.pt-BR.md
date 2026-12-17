@@ -17,7 +17,7 @@ melhorar primeiro.
 (parsing, grafos de dependência, hashing e métricas), sempre aponta o arquivo e a linha
 exatos, e a mesma entrada sempre gera o mesmo relatório.
 
-> **Status:** em desenvolvimento inicial (v0.0.1, o `analyze` já lê repositórios; os analisadores vêm a seguir). Veja o [roadmap](#roadmap).
+> **Status:** em desenvolvimento inicial (v0.0.1, o `analyze` já lê repositórios e mostra a estrutura deles; os outros analisadores vêm a seguir). Veja o [roadmap](#roadmap).
 
 ## Funcionalidades planejadas
 

@@ -7,6 +7,17 @@ project uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Structure analysis (Day 3): every file gets its `language`, `origin` and `lines` (code /
+  comment / blank) from DevLens's own counter (D-036); the new `structure` section of the
+  report has the totals, the main language, the languages, every folder with its totals
+  (D-040), the ten largest files and the project hygiene checklist (D-038).
+- Generated and vendored files are listed but left out of the numbers (D-037).
+- Findings: `structure.large-file` (D-039) and `structure.missing-*` (D-038).
+- The terminal summary shows the languages, the largest files, the folder tree, the hygiene
+  checklist and the findings.
+- Report schema 1.1 (only new optional fields; 1.0 consumers keep working).
+
+### Added
 - `devlens analyze <folder | https URL | owner/repo>`: safe ingestion following ADR 0006
   (shallow clone with the system `git`, no hooks / submodules / LFS / credentials, only
   `https`, size / file-count / time limits, symlinks never followed) (D-030, D-031).

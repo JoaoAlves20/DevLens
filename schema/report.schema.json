@@ -1,7 +1,40 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.0.json",
+  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.1.json",
   "$defs": {
+    "DirectoryStats": {
+      "additionalProperties": false,
+      "description": "One folder, with the totals of everything below it. The root is ``\".\"``.",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "files": {
+          "minimum": 0,
+          "title": "Files",
+          "type": "integer"
+        },
+        "bytes": {
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "code_lines": {
+          "minimum": 0,
+          "title": "Code Lines",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "files",
+        "bytes",
+        "code_lines"
+      ],
+      "title": "DirectoryStats",
+      "type": "object"
+    },
     "FileEntry": {
       "additionalProperties": false,
       "properties": {
@@ -16,6 +49,33 @@
         },
         "status": {
           "$ref": "#/$defs/FileStatus"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "origin": {
+          "$ref": "#/$defs/FileOrigin",
+          "default": "authored"
+        },
+        "lines": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LineCounts"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -25,6 +85,16 @@
       ],
       "title": "FileEntry",
       "type": "object"
+    },
+    "FileOrigin": {
+      "description": "Who wrote a file (D-037). Only ``authored`` files count in the line totals.",
+      "enum": [
+        "authored",
+        "generated",
+        "vendored"
+      ],
+      "title": "FileOrigin",
+      "type": "string"
     },
     "FileStatus": {
       "description": "Whether a file can be parsed by the analyzers.",
@@ -73,6 +143,91 @@
       "title": "Finding",
       "type": "object"
     },
+    "HygieneCheck": {
+      "additionalProperties": false,
+      "description": "One item of the project hygiene checklist (D-038).",
+      "properties": {
+        "id": {
+          "enum": [
+            "readme",
+            "license",
+            "tests",
+            "ci",
+            "lockfile",
+            "docs",
+            "changelog",
+            "contributing"
+          ],
+          "title": "Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/HygieneStatus"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "status"
+      ],
+      "title": "HygieneCheck",
+      "type": "object"
+    },
+    "HygieneStatus": {
+      "enum": [
+        "present",
+        "missing",
+        "not_applicable"
+      ],
+      "title": "HygieneStatus",
+      "type": "string"
+    },
+    "LanguageStats": {
+      "additionalProperties": false,
+      "description": "Authored files of one language.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/LanguageType"
+        },
+        "files": {
+          "minimum": 0,
+          "title": "Files",
+          "type": "integer"
+        },
+        "lines": {
+          "$ref": "#/$defs/LineCounts"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "files",
+        "lines"
+      ],
+      "title": "LanguageStats",
+      "type": "object"
+    },
+    "LanguageType": {
+      "description": "Language families, as in GitHub Linguist. The main language is always ``programming``.",
+      "enum": [
+        "programming",
+        "markup",
+        "data",
+        "prose"
+      ],
+      "title": "LanguageType",
+      "type": "string"
+    },
     "Limits": {
       "additionalProperties": false,
       "description": "Ingestion limits in effect for this analysis (ADR 0006, D-034).",
@@ -105,6 +260,34 @@
         "max_file_bytes"
       ],
       "title": "Limits",
+      "type": "object"
+    },
+    "LineCounts": {
+      "additionalProperties": false,
+      "description": "Lines of a file or a group of files (D-036).",
+      "properties": {
+        "code": {
+          "minimum": 0,
+          "title": "Code",
+          "type": "integer"
+        },
+        "comment": {
+          "minimum": 0,
+          "title": "Comment",
+          "type": "integer"
+        },
+        "blank": {
+          "minimum": 0,
+          "title": "Blank",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code",
+        "comment",
+        "blank"
+      ],
+      "title": "LineCounts",
       "type": "object"
     },
     "Location": {
@@ -146,6 +329,31 @@
         "path"
       ],
       "title": "Location",
+      "type": "object"
+    },
+    "RankedFile": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "language": {
+          "title": "Language",
+          "type": "string"
+        },
+        "code_lines": {
+          "minimum": 0,
+          "title": "Code Lines",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "language",
+        "code_lines"
+      ],
+      "title": "RankedFile",
       "type": "object"
     },
     "Severity": {
@@ -238,6 +446,64 @@
       "title": "Source",
       "type": "object"
     },
+    "Structure": {
+      "additionalProperties": false,
+      "description": "Day 3: what the repository is made of.",
+      "properties": {
+        "lines": {
+          "$ref": "#/$defs/LineCounts"
+        },
+        "main_language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Main Language"
+        },
+        "languages": {
+          "items": {
+            "$ref": "#/$defs/LanguageStats"
+          },
+          "title": "Languages",
+          "type": "array"
+        },
+        "directories": {
+          "items": {
+            "$ref": "#/$defs/DirectoryStats"
+          },
+          "title": "Directories",
+          "type": "array"
+        },
+        "largest_files": {
+          "items": {
+            "$ref": "#/$defs/RankedFile"
+          },
+          "title": "Largest Files",
+          "type": "array"
+        },
+        "hygiene": {
+          "items": {
+            "$ref": "#/$defs/HygieneCheck"
+          },
+          "title": "Hygiene",
+          "type": "array"
+        }
+      },
+      "required": [
+        "lines",
+        "main_language",
+        "languages",
+        "directories",
+        "largest_files",
+        "hygiene"
+      ],
+      "title": "Structure",
+      "type": "object"
+    },
     "ToolInfo": {
       "additionalProperties": false,
       "properties": {
@@ -290,8 +556,8 @@
   "description": "The full result of ``devlens analyze``.",
   "properties": {
     "schema_version": {
-      "const": "1.0",
-      "default": "1.0",
+      "const": "1.1",
+      "default": "1.1",
       "title": "Schema Version",
       "type": "string"
     },
@@ -325,6 +591,17 @@
       },
       "title": "Skipped",
       "type": "array"
+    },
+    "structure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Structure"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "findings": {
       "items": {

@@ -20,6 +20,7 @@ from devlens.ingest import git
 from devlens.ingest.source import LocalSource, RemoteSource, parse_source
 from devlens.ingest.walker import walk
 from devlens.report import Limits, Report, Source, ToolInfo, Totals
+from devlens.structure import analyze_structure
 
 MB = 1024**2
 
@@ -63,6 +64,8 @@ def _analyze_dir(root: Path, source: Source, limits: Limits, say: Progress) -> R
     commit, branch = git.head_info(root) if (root / ".git").exists() else (None, None)
     say("Listing files")
     inventory = walk(root, limits)
+    say("Counting lines")
+    files, structure, findings = analyze_structure(root, inventory.files)
     return Report(
         tool=ToolInfo(version=__version__),
         generated_at=datetime.now(UTC).replace(microsecond=0),
@@ -73,8 +76,10 @@ def _analyze_dir(root: Path, source: Source, limits: Limits, say: Progress) -> R
             bytes=inventory.total_bytes,
             skipped=len(inventory.skipped),
         ),
-        files=inventory.files,
+        files=files,
         skipped=inventory.skipped,
+        structure=structure,
+        findings=findings,
     )
 
 
