@@ -11,27 +11,33 @@ such markers (Python triple quotes, JavaScript template literals) are handled.
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Iterable, Iterator
+from typing import Literal
+
 from devlens.report import LineCounts
 from devlens.structure.languages import Language
 
 #: An open multi-line construct: (closing marker, whether its lines are code).
 _Open = tuple[str, bool] | None
+LineKind = Literal["code", "comment", "blank"]
 
 
 def count_lines(text: str, language: Language) -> LineCounts:
-    code = comment = blank = 0
+    kinds = Counter(line_kinds(text.splitlines(), language))
+    return LineCounts(code=kinds["code"], comment=kinds["comment"], blank=kinds["blank"])
+
+
+def line_kinds(lines: Iterable[str], language: Language) -> Iterator[LineKind]:
+    """The kind of each line, in order (lets callers count any range of lines)."""
     state: _Open = None
-    for raw in text.splitlines():
+    for raw in lines:
         line = raw.strip()
         if not line:
-            blank += 1
+            yield "blank"
             continue
         has_code, state = _scan(line, language, state)
-        if has_code:
-            code += 1
-        else:
-            comment += 1
-    return LineCounts(code=code, comment=comment, blank=blank)
+        yield "code" if has_code else "comment"
 
 
 def _scan(line: str, lang: Language, state: _Open) -> tuple[bool, _Open]:

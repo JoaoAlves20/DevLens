@@ -173,3 +173,39 @@ def test_analyze_summary_shows_technologies(sample_project: Path) -> None:
     assert "Technologies" in out
     assert "React ^19.0.0" in out
     assert "structure.missing-lockfile" in out
+
+
+@requires_git
+def test_analyze_summary_shows_code(sample_project: Path) -> None:
+    pkg = sample_project / "src" / "pkg"
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "util.py").write_text(
+        "import json\nimport missing_lib\n\ndef pick(a, b):\n    return a if a and b else b\n",
+        encoding="utf-8",
+    )
+    (pkg / "app.py").write_text("from pkg.util import pick\n", encoding="utf-8")
+    (sample_project / "build").mkdir()
+    (sample_project / "build" / "copy.py").write_text("import pkg\n", encoding="utf-8")
+    (sample_project / ".gitignore").write_text("build/\n", encoding="utf-8")
+    run_git(sample_project, "init", "--quiet")
+
+    result = runner.invoke(app, ["analyze", str(sample_project)])
+
+    out = plain(result.stdout)
+    assert result.exit_code == 0, result.output
+    assert "3 parsed, 1 import edge" in out
+    assert "1 standard library, 1 unresolved" in out
+    assert "src/pkg/util.py" in out
+    assert "pick" in out
+    assert "1 gitignored" in out
+
+
+def test_json_on_stdout_is_utf8(sample_project: Path) -> None:
+    (sample_project / "src" / "pkg" / "symbols.py").write_text(
+        "def area_π():\n    pass\n", encoding="utf-8"
+    )
+
+    result = runner.invoke(app, ["analyze", str(sample_project), "--format", "json"])
+
+    assert result.exit_code == 0, result.output
+    assert "area_π" in result.stdout_bytes.decode("utf-8")

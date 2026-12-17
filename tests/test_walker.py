@@ -89,3 +89,15 @@ def test_symlink_inside_root_is_listed_as_skipped(sample_project: Path) -> None:
     skipped = {s.path: s.reason for s in walk(sample_project, LIMITS).skipped}
 
     assert skipped["readme-link.md"] is SkipReason.SYMLINK
+
+
+def test_gitignored_paths_are_skipped(sample_project: Path) -> None:
+    (sample_project / "build").mkdir()
+    (sample_project / "build" / "out.js").write_text("x\n", encoding="utf-8")
+
+    inventory = walk(sample_project, LIMITS, frozenset({"build", "README.md"}))
+
+    skipped = {s.path: s.reason for s in inventory.skipped}
+    assert skipped["build"] is SkipReason.GITIGNORED
+    assert skipped["README.md"] is SkipReason.GITIGNORED
+    assert not any(f.path in {"README.md", "build/out.js"} for f in inventory.files)

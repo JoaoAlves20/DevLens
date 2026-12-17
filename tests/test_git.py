@@ -90,3 +90,27 @@ def test_clone_messages(stderr: str, expected: str) -> None:
 
 def test_head_info_outside_a_repository(tmp_path: Path) -> None:
     assert git.head_info(tmp_path) == (None, None)
+
+
+@requires_git
+def test_ignored_paths(tmp_path: Path) -> None:
+    (tmp_path / "build" / "deep").mkdir(parents=True)
+    (tmp_path / "build" / "deep" / "out.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "debug.log").write_text("log\n", encoding="utf-8")
+    (tmp_path / "kept.log").write_text("tracked even though ignored\n", encoding="utf-8")
+    (tmp_path / "app.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / ".gitignore").write_text("build/\n*.log\n", encoding="utf-8")
+    run_git(tmp_path, "init", "--quiet")
+    run_git(tmp_path, "add", "--force", "kept.log")
+
+    assert git.ignored_paths(tmp_path) == frozenset({"build", "debug.log"})
+
+
+def test_ignored_paths_outside_a_repository(tmp_path: Path) -> None:
+    assert git.ignored_paths(tmp_path) == frozenset()
+
+
+def test_ignored_paths_without_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("devlens.ingest.git.shutil.which", lambda _name: None)
+
+    assert git.ignored_paths(tmp_path) == frozenset()

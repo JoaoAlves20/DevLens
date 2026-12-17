@@ -1,0 +1,92 @@
+"""Code analysis (Day 5): imports, functions and the dependency graph, one plugin per language.
+
+Only ``ok`` files that are not vendored are parsed (D-037): third-party code copied into the
+repository is not part of its architecture.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Sequence
+from pathlib import Path
+
+from devlens.code.graph import build_graph, most_imported
+from devlens.code.plugin import LanguagePlugin, ParsedFile, RawImport, Resolution
+from devlens.code.python import PythonPlugin
+from devlens.report import (
+    Dependency,
+    Edge,
+    ExternalImport,
+    FileEntry,
+    FileOrigin,
+    FileStatus,
+    Graph,
+    ImportRef,
+)
+
+#: The registered plugins, by language name (D-046).
+PLUGINS: dict[str, LanguagePlugin] = {plugin.language: plugin for plugin in (PythonPlugin(),)}
+
+
+def analyze_code(
+    root: Path, files: Sequence[FileEntry], dependencies: Sequence[Dependency]
+) -> tuple[list[FileEntry], Graph]:
+    """Parse every supported file, add its functions and build the import graph."""
+    parsed: dict[str, ParsedFile] = {}
+    by_language: dict[str, list[str]] = defaultdict(list)
+    for entry in files:
+        plugin = PLUGINS.get(entry.language or "")
+        if plugin is None or entry.status is not FileStatus.OK:
+            continue
+        if entry.origin is FileOrigin.VENDORED:
+            continue
+        # The walker already checked that this is a regular, small, non-binary file (ADR 0006).
+        parsed[entry.path] = plugin.parse(entry.path, (root / entry.path).read_bytes())
+        by_language[plugin.language].append(entry.path)
+
+    edges: dict[tuple[str, str], list[ImportRef]] = defaultdict(list)
+    external: dict[tuple[str, str], ExternalImport] = {}
+    for language, paths in by_language.items():
+        resolver = PLUGINS[language].resolver(paths, dependencies)
+        for path in paths:
+            for raw in parsed[path].imports:
+                _record(path, raw, resolver.resolve(path, raw), edges, external)
+
+    enriched = [
+        entry.model_copy(update={"functions": parsed[entry.path].functions})
+        if entry.path in parsed
+        else entry
+        for entry in files
+    ]
+    graph = Graph(
+        nodes=sorted(parsed),
+        edges=[
+            Edge(source=source, target=target, imports=sorted(refs, key=lambda r: r.line))
+            for (source, target), refs in sorted(edges.items())
+        ],
+        external=sorted(external.values(), key=lambda e: (e.path, e.line, e.module)),
+    )
+    return enriched, graph
+
+
+def _record(
+    path: str,
+    raw: RawImport,
+    resolution: Resolution,
+    edges: dict[tuple[str, str], list[ImportRef]],
+    external: dict[tuple[str, str], ExternalImport],
+) -> None:
+    for target in resolution.targets:
+        if target != path:
+            edges[(path, target)].append(ImportRef(module=raw.module, line=raw.line))
+    if resolution.kind is not None and (path, raw.module) not in external:
+        external[(path, raw.module)] = ExternalImport(
+            path=path,
+            line=raw.line,
+            module=raw.module,
+            kind=resolution.kind,
+            package=resolution.package,
+        )
+
+
+__all__ = ["PLUGINS", "analyze_code", "build_graph", "most_imported"]

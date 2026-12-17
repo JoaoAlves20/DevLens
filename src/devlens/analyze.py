@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from devlens import __version__
+from devlens.code import analyze_code
 from devlens.ingest import git
 from devlens.ingest.source import LocalSource, RemoteSource, parse_source
 from devlens.ingest.walker import walk
@@ -62,13 +63,16 @@ def analyze(
 
 
 def _analyze_dir(root: Path, source: Source, limits: Limits, say: Progress) -> Report:
-    commit, branch = git.head_info(root) if (root / ".git").exists() else (None, None)
+    is_repo = (root / ".git").exists()
+    commit, branch = git.head_info(root) if is_repo else (None, None)
     say("Listing files")
-    inventory = walk(root, limits)
+    inventory = walk(root, limits, git.ignored_paths(root) if is_repo else frozenset())
     say("Counting lines")
     files, structure, findings = analyze_structure(root, inventory.files)
     say("Detecting technologies")
     stack, stack_findings = analyze_stack(root, files)
+    say("Parsing code")
+    files, graph = analyze_code(root, files, stack.dependencies)
     return Report(
         tool=ToolInfo(version=__version__),
         generated_at=datetime.now(UTC).replace(microsecond=0),
@@ -83,6 +87,7 @@ def _analyze_dir(root: Path, source: Source, limits: Limits, say: Progress) -> R
         skipped=inventory.skipped,
         structure=structure,
         stack=stack,
+        graph=graph,
         findings=findings + stack_findings,
     )
 
