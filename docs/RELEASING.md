@@ -12,7 +12,7 @@ stored anywhere.
 
    | Field | Value |
    |---|---|
-   | PyPI project name | `devlens` (or `devlens-cli` if taken, see D-013) |
+   | PyPI project name | `devlens-analyzer` (D-041) |
    | Owner | `JoaoAlves20` |
    | Repository name | `DevLens` |
    | Workflow name | `release.yml` |
@@ -22,8 +22,8 @@ stored anywhere.
    name it `pypi` and, optionally, add yourself as a required reviewer so every
    publish waits for your approval.
 
-If the project name on PyPI differs from `devlens`, update `name` in `pyproject.toml`
-and the environment URL in `release.yml` in the same PR.
+`devlens` and `devlens-cli` were already taken on PyPI, so the distribution is
+`devlens-analyzer`; the import package and the command stay `devlens` (D-041).
 
 ## Cutting a release
 

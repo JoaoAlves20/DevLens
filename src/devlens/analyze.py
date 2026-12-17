@@ -20,6 +20,7 @@ from devlens.ingest import git
 from devlens.ingest.source import LocalSource, RemoteSource, parse_source
 from devlens.ingest.walker import walk
 from devlens.report import Limits, Report, Source, ToolInfo, Totals
+from devlens.stack import analyze_stack
 from devlens.structure import analyze_structure
 
 MB = 1024**2
@@ -66,6 +67,8 @@ def _analyze_dir(root: Path, source: Source, limits: Limits, say: Progress) -> R
     inventory = walk(root, limits)
     say("Counting lines")
     files, structure, findings = analyze_structure(root, inventory.files)
+    say("Detecting technologies")
+    stack, stack_findings = analyze_stack(root, files)
     return Report(
         tool=ToolInfo(version=__version__),
         generated_at=datetime.now(UTC).replace(microsecond=0),
@@ -79,7 +82,8 @@ def _analyze_dir(root: Path, source: Source, limits: Limits, say: Progress) -> R
         files=files,
         skipped=inventory.skipped,
         structure=structure,
-        findings=findings,
+        stack=stack,
+        findings=findings + stack_findings,
     )
 
 

@@ -1,6 +1,6 @@
 [project]
-name = "devlens"
-version = "0.0.1"
+name = "devlens-analyzer"
+version = "0.1.0"
 description = "Static engineering analysis for code repositories: structure, technologies, architecture, duplication, dependencies and a technical report."
 readme = "README.md"
 license = "MIT"
@@ -9,7 +9,7 @@ authors = [{ name = "João Alves" }]
 requires-python = ">=3.11"
 keywords = ["static-analysis", "architecture", "code-quality", "dependency-graph", "software-engineering"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",

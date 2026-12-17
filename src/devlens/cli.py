@@ -27,7 +27,9 @@ from devlens.report import (
     Limits,
     Report,
     Severity,
+    Stack,
     Structure,
+    TechnologyCategory,
 )
 
 app = typer.Typer(
@@ -187,8 +189,13 @@ def _print_summary(report: Report) -> None:
             f"{lines.code:,} code, {lines.comment:,} comment, {lines.blank:,} blank",
         )
 
+    if report.stack and report.stack.dependencies:
+        table.add_row("Dependencies", _dependencies(report.stack))
+
     console.print(f"[bold]DevLens[/bold] {report.tool.version}")
     console.print(table)
+    if report.stack and report.stack.technologies:
+        _print_technologies(report.stack)
     if report.structure:
         _print_structure(report.structure)
     _print_findings(report)
@@ -221,6 +228,43 @@ _SEVERITY_STYLES = {
     Severity.HIGH: "red",
     Severity.CRITICAL: "bold red",
 }
+
+
+_CATEGORY_LABELS = {
+    TechnologyCategory.FRAMEWORK: "Frameworks",
+    TechnologyCategory.LIBRARY: "Libraries",
+    TechnologyCategory.DATABASE: "Databases",
+    TechnologyCategory.TESTING: "Testing",
+    TechnologyCategory.QUALITY: "Code quality",
+    TechnologyCategory.BUILD: "Build",
+    TechnologyCategory.PACKAGE_MANAGER: "Packages",
+    TechnologyCategory.CI: "CI",
+    TechnologyCategory.CONTAINER: "Containers",
+    TechnologyCategory.INFRASTRUCTURE: "Infrastructure",
+}
+
+
+def _dependencies(stack: Stack) -> str:
+    scopes = Counter(d.scope.value for d in stack.dependencies)
+    manifests = len({d.manifest for d in stack.dependencies})
+    detail = ", ".join(f"{n} {scope}" for scope, n in sorted(scopes.items()))
+    return f"{len(stack.dependencies):,} declared ({detail}) in {_plural(manifests, 'manifest')}"
+
+
+def _print_technologies(stack: Stack) -> None:
+    grid = Table.grid(padding=(0, 2))
+    grid.add_column(style="bold")
+    grid.add_column()
+    for category, label in _CATEGORY_LABELS.items():
+        names = [
+            f"{t.name} [dim]{t.version}[/dim]" if t.version else t.name
+            for t in stack.technologies
+            if t.category is category
+        ]
+        if names:
+            grid.add_row(label, ", ".join(names))
+    console.print()
+    console.print(Group("[bold]Technologies[/bold]", grid))
 
 
 def _print_structure(structure: Structure) -> None:
@@ -336,7 +380,7 @@ def info() -> None:
     """Show what this DevLens build can do."""
     console.print(f"[bold]DevLens[/bold] {__version__}")
     console.print("Available: safe ingestion of local folders and public Git repositories.")
-    console.print(
-        "Analyzers: structure (languages, lines of code, folders, largest files, hygiene)."
-    )
-    console.print("Next: technology detection, then architecture and dependencies.")
+    console.print("Analyzers:")
+    console.print("  structure: languages, lines of code, folders, largest files, hygiene")
+    console.print("  stack: declared dependencies, frameworks, tools, CI and containers")
+    console.print("Next: import graphs and architecture metrics.")

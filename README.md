@@ -17,7 +17,7 @@ improve first.
 analysis (parsing, dependency graphs, hashing and metrics), always points to the
 exact file and line, and the same input always yields the same report.
 
-> **Status:** early development (v0.0.1, `analyze` ingests repositories and reports their structure; more analyzers arrive next). See the [roadmap](#roadmap).
+> **Status:** early development (v0.1.0: `analyze` reports the structure and the stack of a repository; architecture analyzers arrive next). See the [roadmap](#roadmap).
 
 ## Planned features
 
@@ -36,6 +36,16 @@ exact file and line, and the same input always yields the same report.
 
 Supported languages in v1: **Python**, **JavaScript / TypeScript** and **Ruby on Rails**.
 More languages can be added as plugins.
+
+## Install
+
+```bash
+pipx install devlens-analyzer     # or: uv tool install devlens-analyzer
+devlens --version
+```
+
+The package is called `devlens-analyzer` on PyPI because `devlens` was already taken
+([D-041](DECISIONS.md)); the command is `devlens`. Cloning remote repositories needs `git`.
 
 ## Ways to use it
 

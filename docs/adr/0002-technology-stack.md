@@ -41,7 +41,8 @@ same analysis runs identically from the terminal, the browser and a CI pipeline.
 
 ## Consequences
 
-- One `pip install devlens` delivers everything a user needs.
+- One `pip install devlens-analyzer` delivers everything a user needs (the distribution
+  name changed from `devlens` in D-041; the command is still `devlens`).
 - Python is slower than Go/Rust for very large repositories; if profiling shows a
   bottleneck, the hot path can be optimized or moved to a native extension later.
 - Two languages in the repository (Python + TypeScript) means two toolchains in CI.

@@ -1,0 +1,83 @@
+"""Stack analysis (Day 4): declared dependencies and the technologies they reveal."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from fnmatch import fnmatchcase
+from pathlib import Path, PurePosixPath
+
+from devlens.report import (
+    Dependency,
+    DependencyScope,
+    FileEntry,
+    FileOrigin,
+    FileStatus,
+    Finding,
+    Location,
+    Severity,
+    Stack,
+    Technology,
+    TechnologyCategory,
+)
+from devlens.stack.catalog import CATALOG, Tech
+from devlens.stack.manifests import ManifestError, parser_for
+
+MAX_EVIDENCE = 5
+_CATEGORY_ORDER = list(TechnologyCategory)
+#: When a package is declared more than once, the runtime declaration gives the version.
+_SCOPE_ORDER = list(DependencyScope)
+
+
+def analyze_stack(root: Path, files: Sequence[FileEntry]) -> tuple[Stack, list[Finding]]:
+    """``files`` comes from the structure analysis; vendored files are never looked at."""
+    own = [f for f in files if f.origin is not FileOrigin.VENDORED]
+    dependencies: list[Dependency] = []
+    findings: list[Finding] = []
+    for entry in own:
+        parser = parser_for(entry.path)
+        if parser is None or entry.status is not FileStatus.OK:
+            continue
+        try:
+            text = (root / entry.path).read_bytes().decode("utf-8", errors="replace")
+            dependencies += parser(entry.path, text.removeprefix("﻿"))
+        except (ManifestError, OSError) as error:
+            findings.append(
+                Finding(
+                    rule_id="stack.invalid-manifest",
+                    severity=Severity.LOW,
+                    message=f"{entry.path} could not be read: {error}",
+                    location=Location(path=entry.path),
+                )
+            )
+
+    dependencies.sort(key=lambda d: (d.manifest, d.name, _SCOPE_ORDER.index(d.scope)))
+    paths = [f.path for f in own]
+    technologies = [t for tech in CATALOG if (t := _detect(tech, dependencies, paths))]
+    technologies.sort(key=lambda t: (_CATEGORY_ORDER.index(t.category), t.name.lower()))
+    return Stack(technologies=technologies, dependencies=dependencies), findings
+
+
+def _detect(
+    tech: Tech, dependencies: Sequence[Dependency], paths: Sequence[str]
+) -> Technology | None:
+    wanted = set(tech.packages)
+    declared = sorted(
+        (d for d in dependencies if (d.ecosystem, d.name) in wanted),
+        key=lambda d: (_SCOPE_ORDER.index(d.scope), d.manifest),
+    )
+    files = [p for p in paths if _matches(tech, p)]
+    evidence = list(dict.fromkeys([d.manifest for d in declared] + files))
+    if not evidence:
+        return None
+    version = next((d.version for d in declared if d.version), None)
+    return Technology(
+        name=tech.name, category=tech.category, version=version, evidence=evidence[:MAX_EVIDENCE]
+    )
+
+
+def _matches(tech: Tech, path: str) -> bool:
+    name = PurePosixPath(path).name
+    return name in tech.filenames or any(fnmatchcase(path, pattern) for pattern in tech.paths)
+
+
+__all__ = ["analyze_stack"]
