@@ -141,3 +141,19 @@ def test_parse_size(text: str, expected: int) -> None:
 def test_parse_size_rejects(text: str) -> None:
     with pytest.raises(typer.BadParameter):
         parse_size(text)
+
+
+def test_analyze_summary_shows_structure(sample_project: Path) -> None:
+    (sample_project / "src" / "pkg" / "big.py").write_text("x = 1\n" * 600, encoding="utf-8")
+
+    result = runner.invoke(app, ["analyze", str(sample_project)])
+
+    out = plain(result.stdout)
+    assert result.exit_code == 0, result.output
+    assert "Main language  Python" in out
+    assert "Languages" in out
+    assert "Largest files" in out
+    assert "src/pkg/big.py" in out
+    assert "Project hygiene" in out
+    assert "structure.large-file" in out
+    assert "structure.missing-tests" in out

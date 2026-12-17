@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"
 
 #: Rule ids are grouped by area (D-032): ``structure.large-file``, ``architecture.cycle``.
 RULE_ID_PATTERN = r"^[a-z]+(\.[a-z0-9]+(-[a-z0-9]+)*)+$"
@@ -92,10 +92,33 @@ class FileStatus(StrEnum):
     LFS_POINTER = "lfs_pointer"
 
 
+class FileOrigin(StrEnum):
+    """Who wrote a file (D-037). Only ``authored`` files count in the line totals."""
+
+    AUTHORED = "authored"
+    #: Produced by a tool: lockfiles, minified bundles, ``dist/``, files marked ``@generated``.
+    GENERATED = "generated"
+    #: Third-party code copied into the repository: ``vendor/``, ``third_party/``.
+    VENDORED = "vendored"
+
+
+class LineCounts(_Model):
+    """Lines of a file or a group of files (D-036)."""
+
+    code: Annotated[int, Field(ge=0)]
+    comment: Annotated[int, Field(ge=0)]
+    blank: Annotated[int, Field(ge=0)]
+
+
 class FileEntry(_Model):
     path: str
     size_bytes: Annotated[int, Field(ge=0)]
     status: FileStatus
+    #: Detected from the file name, the extension or the shebang; ``None`` when unknown.
+    language: str | None = None
+    origin: FileOrigin = FileOrigin.AUTHORED
+    #: Present for ``ok`` files in a known language.
+    lines: LineCounts | None = None
 
 
 class SkipReason(StrEnum):
@@ -119,10 +142,81 @@ class Totals(_Model):
     skipped: Annotated[int, Field(ge=0)]
 
 
+class LanguageType(StrEnum):
+    """Language families, as in GitHub Linguist. The main language is always ``programming``."""
+
+    PROGRAMMING = "programming"
+    MARKUP = "markup"
+    DATA = "data"
+    PROSE = "prose"
+
+
+class LanguageStats(_Model):
+    """Authored files of one language."""
+
+    name: str
+    type: LanguageType
+    files: Annotated[int, Field(ge=0)]
+    lines: LineCounts
+
+
+class DirectoryStats(_Model):
+    """One folder, with the totals of everything below it. The root is ``"."``."""
+
+    path: str
+    files: Annotated[int, Field(ge=0)]
+    bytes: Annotated[int, Field(ge=0)]
+    #: Code lines of the authored files below this folder.
+    code_lines: Annotated[int, Field(ge=0)]
+
+
+class RankedFile(_Model):
+    path: str
+    language: str
+    code_lines: Annotated[int, Field(ge=0)]
+
+
+class HygieneStatus(StrEnum):
+    PRESENT = "present"
+    MISSING = "missing"
+    #: The check does not apply, such as a lockfile in a project with no package manifest.
+    NOT_APPLICABLE = "not_applicable"
+
+
+HygieneId = Literal[
+    "readme", "license", "tests", "ci", "lockfile", "docs", "changelog", "contributing"
+]
+
+
+class HygieneCheck(_Model):
+    """One item of the project hygiene checklist (D-038)."""
+
+    id: HygieneId
+    status: HygieneStatus
+    #: Paths that prove the item is present (at most five).
+    evidence: list[str] = Field(default_factory=list)
+
+
+class Structure(_Model):
+    """Day 3: what the repository is made of."""
+
+    #: Totals of the authored files in a known language.
+    lines: LineCounts
+    #: The ``programming`` language with the most code lines.
+    main_language: str | None
+    #: Sorted by code lines, most first.
+    languages: list[LanguageStats]
+    #: Every folder that holds files, sorted by path.
+    directories: list[DirectoryStats]
+    #: The ten authored ``programming`` or ``markup`` files with the most code lines (D-039).
+    largest_files: list[RankedFile]
+    hygiene: list[HygieneCheck]
+
+
 class Report(_Model):
     """The full result of ``devlens analyze``."""
 
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.1"] = "1.1"
     tool: ToolInfo
     generated_at: datetime
     source: Source
@@ -132,4 +226,6 @@ class Report(_Model):
     files: list[FileEntry]
     #: Everything that was not read, sorted by path (D-035).
     skipped: list[SkippedItem]
+    #: Added in schema 1.1 (Day 3).
+    structure: Structure | None = None
     findings: list[Finding] = Field(default_factory=list)

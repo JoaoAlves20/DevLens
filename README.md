@@ -17,7 +17,7 @@ improve first.
 analysis (parsing, dependency graphs, hashing and metrics), always points to the
 exact file and line, and the same input always yields the same report.
 
-> **Status:** early development (v0.0.1, `analyze` ingests repositories; analyzers arrive next). See the [roadmap](#roadmap).
+> **Status:** early development (v0.0.1, `analyze` ingests repositories and reports their structure; more analyzers arrive next). See the [roadmap](#roadmap).
 
 ## Planned features
 

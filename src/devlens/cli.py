@@ -13,13 +13,22 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from rich.console import Console
+from rich.console import Console, Group
 from rich.table import Table
+from rich.tree import Tree
 
 from devlens import __version__
 from devlens.analyze import DEFAULT_LIMITS, MB, analyze
 from devlens.errors import DevLensError
-from devlens.report import FileStatus, Limits, Report
+from devlens.report import (
+    DirectoryStats,
+    FileStatus,
+    HygieneStatus,
+    Limits,
+    Report,
+    Severity,
+    Structure,
+)
 
 app = typer.Typer(
     name="devlens",
@@ -170,12 +179,147 @@ def _print_summary(report: Report) -> None:
         skipped = sorted((r.value, n) for r, n in reasons.items())
         table.add_row("Skipped", ", ".join(f"{n} {r.replace('_', ' ')}" for r, n in skipped))
 
+    if report.structure and report.structure.main_language:
+        lines = report.structure.lines
+        table.add_row("Main language", report.structure.main_language)
+        table.add_row(
+            "Lines",
+            f"{lines.code:,} code, {lines.comment:,} comment, {lines.blank:,} blank",
+        )
+
     console.print(f"[bold]DevLens[/bold] {report.tool.version}")
     console.print(table)
-    console.print(
-        "\n[dim]Structure, architecture and other analyses arrive in the next releases. "
-        "Use --format json for the full report.[/dim]"
+    if report.structure:
+        _print_structure(report.structure)
+    _print_findings(report)
+    console.print("\n[dim]Use --format json for the full report.[/dim]")
+
+
+TOP_LANGUAGES = 8
+TOP_FILES = 5
+TREE_DEPTH = 2
+TREE_CHILDREN = 8
+_HYGIENE_LABELS = {
+    "readme": "README",
+    "license": "License",
+    "tests": "Tests",
+    "ci": "CI",
+    "lockfile": "Lockfile",
+    "docs": "Docs",
+    "changelog": "Changelog",
+    "contributing": "Contributing",
+}
+_HYGIENE_MARKS = {
+    HygieneStatus.PRESENT: "[green]yes[/green]",
+    HygieneStatus.MISSING: "[red]missing[/red]",
+    HygieneStatus.NOT_APPLICABLE: "[dim]n/a[/dim]",
+}
+_SEVERITY_STYLES = {
+    Severity.INFO: "dim",
+    Severity.LOW: "cyan",
+    Severity.MEDIUM: "yellow",
+    Severity.HIGH: "red",
+    Severity.CRITICAL: "bold red",
+}
+
+
+def _print_structure(structure: Structure) -> None:
+    if structure.languages:
+        total = structure.lines.code or 1
+        languages = Table(title="Languages", title_justify="left", title_style="bold")
+        for name in ("Language", "Files", "Code", "Comment", "Blank", "Share"):
+            languages.add_column(name, justify="left" if name == "Language" else "right")
+        for stats in structure.languages[:TOP_LANGUAGES]:
+            languages.add_row(
+                stats.name,
+                f"{stats.files:,}",
+                f"{stats.lines.code:,}",
+                f"{stats.lines.comment:,}",
+                f"{stats.lines.blank:,}",
+                f"{stats.lines.code / total:.1%}",
+            )
+        hidden = len(structure.languages) - TOP_LANGUAGES
+        if hidden > 0:
+            languages.caption = f"and {hidden} more"
+        console.print()
+        console.print(languages)
+
+    if structure.largest_files:
+        largest = Table(title="Largest files", title_justify="left", title_style="bold")
+        largest.add_column("File")
+        largest.add_column("Language")
+        largest.add_column("Code", justify="right")
+        for ranked in structure.largest_files[:TOP_FILES]:
+            largest.add_row(ranked.path, ranked.language, f"{ranked.code_lines:,}")
+        console.print()
+        console.print(largest)
+
+    console.print()
+    console.print(_tree(structure.directories))
+
+    hygiene = Table.grid(padding=(0, 2))
+    hygiene.add_column(style="bold")
+    hygiene.add_column()
+    hygiene.add_column(style="dim")
+    for check in structure.hygiene:
+        hygiene.add_row(
+            _HYGIENE_LABELS[check.id], _HYGIENE_MARKS[check.status], ", ".join(check.evidence[:3])
+        )
+    console.print()
+    console.print(Group("[bold]Project hygiene[/bold]", hygiene))
+
+
+def _tree(directories: list[DirectoryStats]) -> Tree:
+    """Folders up to :data:`TREE_DEPTH` levels, the ones with the most code first."""
+    children: dict[str, list[DirectoryStats]] = {}
+    root: DirectoryStats | None = None
+    for directory in directories:
+        if directory.path == ".":
+            root = directory
+            continue
+        parent = directory.path.rpartition("/")[0] or "."
+        children.setdefault(parent, []).append(directory)
+
+    def label(directory: DirectoryStats, name: str) -> str:
+        files = _plural(directory.files, "file")
+        return f"[bold]{name}[/bold] [dim]{files}, {directory.code_lines:,} lines of code[/dim]"
+
+    tree = Tree(label(root, ".") if root else ".")
+
+    def add(node: Tree, path: str, depth: int) -> None:
+        if depth > TREE_DEPTH:
+            return
+        kids = sorted(children.get(path, []), key=lambda d: (-d.code_lines, -d.files, d.path))
+        for kid in kids[:TREE_CHILDREN]:
+            add(node.add(label(kid, kid.path.rpartition("/")[2] + "/")), kid.path, depth + 1)
+        if len(kids) > TREE_CHILDREN:
+            node.add(f"[dim]... {len(kids) - TREE_CHILDREN} more folders[/dim]")
+
+    add(tree, ".", 1)
+    return tree
+
+
+def _print_findings(report: Report) -> None:
+    if not report.findings:
+        return
+    order = list(Severity)
+    findings = sorted(
+        report.findings, key=lambda f: (-order.index(f.severity), f.rule_id, f.message)
     )
+    console.print()
+    console.print(f"[bold]Findings[/bold] ({len(findings)})")
+    for finding in findings[:10]:
+        style = _SEVERITY_STYLES[finding.severity]
+        console.print(
+            f"  [{style}]{finding.severity.value:<8}[/{style}] {finding.rule_id}  "
+            f"[dim]{finding.message}[/dim]"
+        )
+    if len(findings) > 10:
+        console.print(f"  [dim]... {len(findings) - 10} more in the JSON report[/dim]")
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count:,} {word}" if count == 1 else f"{count:,} {word}s"
 
 
 def _human(size: int) -> str:
@@ -192,4 +336,7 @@ def info() -> None:
     """Show what this DevLens build can do."""
     console.print(f"[bold]DevLens[/bold] {__version__}")
     console.print("Available: safe ingestion of local folders and public Git repositories.")
-    console.print("Analyzers (structure, technologies, architecture...) arrive from Day 3.")
+    console.print(
+        "Analyzers: structure (languages, lines of code, folders, largest files, hygiene)."
+    )
+    console.print("Next: technology detection, then architecture and dependencies.")
