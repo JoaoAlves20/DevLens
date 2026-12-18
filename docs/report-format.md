@@ -64,7 +64,8 @@ Apart from `generated_at`, the same input produces the same report.
   files whose first lines say `@generated` or `DO NOT EDIT`...) or `vendored` (`vendor/`,
   `third_party/`...). Only `authored` files count in `structure`.
 - **`functions`** (D-024, D-049): present for the files a language plugin parsed (Python,
-  JavaScript, TypeScript), sorted by line. `name` is qualified by the enclosing classes and
+  JavaScript, TypeScript), sorted by line; absent for `generated` files, which are still graph
+  nodes (D-060). `name` is qualified by the enclosing classes and
   functions (`Parser.parse`, `main.helper`); `code_lines` counts like `lines.code`;
   `complexity` is the cyclomatic complexity. Nested functions are measured on their own.
   - Python, the same numbers as Radon (D-048): 1, plus one for each `if`, `elif`, ternary,
@@ -100,8 +101,8 @@ Apart from `generated_at`, the same input produces the same report.
 | `gitignored` | Ignored by the repository's `.gitignore` rules (D-050); a folder is listed once |
 
 The `.git` folder is always ignored and not listed. `gitignored` applies when the analyzed
-folder is a Git repository: what `git ls-files --others --ignored --exclude-standard` lists is
-skipped. Tracked files are always analyzed, and only the repository's own rules apply
+folder is a Git repository, or a folder inside one that holds files it tracks (D-059): what
+`git ls-files --others --ignored --exclude-standard` lists is skipped. Tracked files are always analyzed, and only the repository's own rules apply
 (`.gitignore` files and `.git/info/exclude`), never the user's global Git configuration.
 
 ## Structure

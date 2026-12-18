@@ -200,6 +200,23 @@ def test_analyze_summary_shows_code(sample_project: Path) -> None:
     assert "1 gitignored" in out
 
 
+@requires_git
+def test_analyze_a_subfolder_of_a_repository(tmp_path: Path) -> None:
+    service = tmp_path / "apps" / "api"
+    (service / "build").mkdir(parents=True)
+    (service / "build" / "copy.py").write_text("def copied():\n    pass\n", encoding="utf-8")
+    (service / "main.py").write_text("def main():\n    pass\n", encoding="utf-8")
+    (tmp_path / ".gitignore").write_text("build/\n", encoding="utf-8")
+    run_git(tmp_path, "init", "--quiet")
+    run_git(tmp_path, "add", "--all")
+
+    result = runner.invoke(app, ["analyze", str(service), "--format", "json"])
+
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.stdout_bytes)
+    assert [f["path"] for f in report["files"]] == ["main.py"]
+
+
 def test_json_on_stdout_is_utf8(sample_project: Path) -> None:
     (sample_project / "src" / "pkg" / "symbols.py").write_text(
         "def area_π():\n    pass\n", encoding="utf-8"

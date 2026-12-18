@@ -63,7 +63,8 @@ def analyze(
 
 
 def _analyze_dir(root: Path, source: Source, limits: Limits, say: Progress) -> Report:
-    is_repo = (root / ".git").exists()
+    # The root of a repository, or a folder inside one (D-059): its rules and commit apply.
+    is_repo = (root / ".git").exists() or git.tracks_files(root)
     commit, branch = git.head_info(root) if is_repo else (None, None)
     say("Listing files")
     inventory = walk(root, limits, git.ignored_paths(root) if is_repo else frozenset())

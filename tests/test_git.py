@@ -114,3 +114,31 @@ def test_ignored_paths_without_git(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr("devlens.ingest.git.shutil.which", lambda _name: None)
 
     assert git.ignored_paths(tmp_path) == frozenset()
+
+
+@requires_git
+def test_a_subfolder_of_a_repository(tmp_path: Path) -> None:
+    app = tmp_path / "apps" / "web"
+    (app / "out").mkdir(parents=True)
+    (app / "out" / "bundle.js").write_text("x\n", encoding="utf-8")
+    (app / "main.js").write_text("x\n", encoding="utf-8")
+    (app / ".gitignore").write_text("out/\n", encoding="utf-8")
+    (tmp_path / "untracked").mkdir()
+    (tmp_path / "untracked" / "a.py").write_text("x\n", encoding="utf-8")
+    run_git(tmp_path, "init", "--quiet")
+    run_git(tmp_path, "add", "apps")
+
+    assert git.tracks_files(app)
+    assert git.ignored_paths(app) == frozenset({"out"})
+    # Below the repository but not part of it: its rules must not apply.
+    assert not git.tracks_files(tmp_path / "untracked")
+
+
+def test_tracks_files_outside_a_repository(tmp_path: Path) -> None:
+    assert not git.tracks_files(tmp_path)
+
+
+def test_tracks_files_without_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("devlens.ingest.git.shutil.which", lambda _name: None)
+
+    assert not git.tracks_files(tmp_path)
