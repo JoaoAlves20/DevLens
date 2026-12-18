@@ -39,6 +39,9 @@ project uses [Semantic Versioning](https://semver.org/).
   `add_development_dependency`) are read like those of the `Gemfile` (D-061).
 
 ### Changed
+- The README, in English and Portuguese, describes what DevLens does today, with a recorded
+  run, the whole terminal summary and an excerpt of the JSON report; the PyPI page shows both
+  languages (D-062).
 - Generated files (bundles, `dist/`, code written by tools) stay in the import graph but list
   no functions, so they no longer fill the complexity ranking (D-060).
 - Technology detection is about 20 times faster on large repositories (4.0 s → 0.2 s on

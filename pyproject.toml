@@ -2,7 +2,7 @@
 name = "devlens-analyzer"
 version = "0.1.0"
 description = "Static engineering analysis for code repositories: structure, technologies, architecture, duplication, dependencies and a technical report."
-readme = "README.md"
+readme = "docs/pypi-readme.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "João Alves" }]

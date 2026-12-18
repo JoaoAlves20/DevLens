@@ -29,7 +29,15 @@ stored anywhere.
 
 1. Bump `version` in `pyproject.toml` and run `uv lock`.
 2. Move the `[Unreleased]` entries of `CHANGELOG.md` to the new version.
-3. Merge that PR, then tag `main`:
+3. Regenerate the README previews, so they show the new version, and the PyPI page (its
+   text is what PyPI shows for this release):
+
+   ```bash
+   uv run --with pillow python scripts/readme_assets.py
+   uv run python scripts/pypi_readme.py
+   ```
+
+4. Merge that PR, then tag `main`:
 
    ```bash
    git switch main && git pull
