@@ -299,6 +299,7 @@ def test_requires(tmp_path: Path) -> None:
         "rails",
         "rack-attack",
         "factory_bot_rails",
+        "redis-client",
     )
     assert require(resolver, "bin/run.rb", "tool").targets == ("lib/tool.rb",)
     assert require(resolver, "bin/run.rb", "tool/version.rb").targets == ("lib/tool/version.rb",)
@@ -324,6 +325,12 @@ def test_requires(tmp_path: Path) -> None:
     )
     assert require(resolver, "bin/run.rb", "factory_bot") == Resolution(
         kind=third, package="factory_bot_rails"
+    )
+    assert require(resolver, "bin/run.rb", "redis_client") == Resolution(
+        kind=third, package="redis-client"
+    )
+    assert constant(resolver, "bin/run.rb", "RedisClient::Error") == Resolution(
+        kind=third, package="redis-client"
     )
     assert require(resolver, "bin/run.rb", "nope") == Resolution(kind=ImportKind.UNRESOLVED)
 

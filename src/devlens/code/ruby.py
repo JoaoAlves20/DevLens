@@ -706,9 +706,10 @@ def _path_key(path: str) -> str:
 
 def _gem_keys(name: str) -> list[str]:
     """How a gem's constants and requires are written: ``rack-attack`` is ``Rack::Attack`` and
-    ``rack/attack``, ``factory_bot_rails`` is ``FactoryBot``, ``rails`` is also ``ActiveRecord``."""
+    ``rack/attack``, ``redis-client`` is also ``RedisClient``, ``factory_bot_rails`` is
+    ``FactoryBot``, ``rails`` is also ``ActiveRecord``."""
     parts = name.lower().split("-")
-    keys = [_norm(parts), _norm(parts[:1])]
+    keys = [_norm(parts), _norm([name.lower()]), _norm(parts[:1])]
     for suffix in ("_rails", "-rails"):
         if name.lower().endswith(suffix):
             keys.append(_norm(name.lower().removesuffix(suffix).split("-")))
