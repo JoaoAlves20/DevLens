@@ -64,9 +64,9 @@ Apart from `generated_at`, the same input produces the same report.
   files whose first lines say `@generated` or `DO NOT EDIT`...) or `vendored` (`vendor/`,
   `third_party/`...). Only `authored` files count in `structure`.
 - **`functions`** (D-024, D-049): present for the files a language plugin parsed (Python,
-  JavaScript, TypeScript), sorted by line; absent for `generated` files, which are still graph
-  nodes (D-060). `name` is qualified by the enclosing classes and
-  functions (`Parser.parse`, `main.helper`); `code_lines` counts like `lines.code`;
+  JavaScript, TypeScript, Ruby), sorted by line; absent for `generated` files, which are
+  still graph nodes (D-060). `name` is qualified by the enclosing classes and functions
+  (`Parser.parse`, `main.helper`); `code_lines` counts like `lines.code`;
   `complexity` is the cyclomatic complexity. Nested functions are measured on their own.
   - Python, the same numbers as Radon (D-048): 1, plus one for each `if`, `elif`, ternary,
     `for`, `while`, `except`, `case`, `assert`, `and` / `or`, comprehension `for` / `if`, and
@@ -77,6 +77,13 @@ Apart from `generated_at`, the same input produces the same report.
     functions take the name of what they are assigned to (`const load = () => {}` is `load`),
     or `<anonymous>` (callbacks); `export default function () {}` is `default`. Declaration
     files (`.d.ts`) list no functions (D-051).
+  - Ruby, the same numbers as RuboCop's `Metrics/CyclomaticComplexity` (D-058): 1, plus one
+    for each `if` / `unless` / `elsif` (modifiers and ternary included), `while` / `until` /
+    `for`, `rescue` (once, however many clauses), `when`, `in`, `&&` / `||` / `and` / `or`
+    (and `&&=` / `||=`), `&.` (once per local variable until it is assigned again) and block
+    of an iterating method (`each`, `map`, `select`...; not `_1` and `it` blocks). Default
+    values of parameters do not count. Methods are named `User#save`, class methods
+    `User.find`; a `define_method` is a method too, and counts in the method around it.
 
 | `status` | Meaning |
 |---|---|
@@ -215,7 +222,7 @@ OSV.dev. Manifests inside vendored folders are ignored.
 | `edges` | `source` imports `target`, both files of the repository; `imports` lists the statements, as written, sorted by line. Sorted by source, then target |
 | `external` | Imports that are not files of the repository, one per file and module, sorted by path and line |
 
-Supported languages: **Python**, **JavaScript / TypeScript** (Ruby follows, see the roadmap).
+Supported languages: **Python**, **JavaScript / TypeScript** and **Ruby**.
 
 **How Python imports are resolved** (D-047). Each file belongs to a *root*: the folder above
 its top-level package (the first parent folder without `__init__.py`). That covers the `src/`
@@ -255,6 +262,31 @@ edge nor external.
 | `stdlib` | A Node.js built-in module (`fs`, `node:test`) |
 | `third_party` | A declared npm dependency (`package`: `react`, `@scope/name`) |
 | `unresolved` | Anything else: an undeclared package, a missing file, a bundler virtual module (`virtual:x`), another runtime's module (`bun:test`) |
+
+**How Ruby imports are resolved** (D-055 to D-057). `module` is what the code says: a
+`require` or `require_relative` path, or a constant (`Admin::User`).
+
+1. `require_relative "x"` (also written `require File.expand_path("../x", __FILE__)`) is a
+   file next to the requiring one. `require "a/b"` is `a/b.rb` in a `lib/`, `test/` or
+   `spec/` folder, the closest to the requiring file first.
+2. A constant is a file of an *autoload root*, as Zeitwerk loads it: `app/*` and
+   `app/*/concerns` of a Rails application or engine, `lib/` when `config.autoload_lib` (with
+   its `ignore`) or `Zeitwerk::Loader.for_gem` says so, and literal `autoload_paths`. Under a
+   root, `admin/user.rb` is `Admin::User`, whatever the inflections.
+3. It is looked up as Ruby does: `User` written inside `module Admin` is `Admin::User` when that
+   exists, then `User`. The longest part with a file wins (`User::MAX` is in `user.rb`); a
+   folder without a file is a namespace, neither an edge nor external.
+4. A constant defined in the repository outside the roots (a gem that uses `require`) points to
+   the file defining it; a namespace reopened in many files, to the file named after it.
+
+Constants inherited from a superclass or an included module are not followed, and
+metaprogramming (`constantize`) cannot be: such references are `unresolved`, never guessed.
+
+| `kind` | Meaning (Ruby) |
+|---|---|
+| `stdlib` | Ruby's core and standard library, default and bundled gems included (`json`, `JSON`, `StandardError`) |
+| `third_party` | A gem of the `Gemfile` (`package`), by name: `rack-attack` is `rack/attack` and `Rack::Attack`, `factory_bot_rails` is `FactoryBot`; `rails` also provides `ActiveRecord`, `ActionController`, `Rack`... |
+| `unresolved` | Anything else: a gem not in the `Gemfile` (a dependency of a dependency, or declared only in a `.gemspec`), an inherited constant, a typo |
 
 ## Findings
 

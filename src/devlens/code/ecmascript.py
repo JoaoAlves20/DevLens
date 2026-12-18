@@ -26,7 +26,7 @@ from __future__ import annotations
 import json
 import posixpath
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cache
 from typing import Any
@@ -120,9 +120,12 @@ class EcmaScriptPlugin:
         return ParsedFile(imports=imports, functions=functions)
 
     def resolver(
-        self, paths: Sequence[str], dependencies: Sequence[Dependency], repository: Repository
+        self,
+        files: Mapping[str, ParsedFile],
+        dependencies: Sequence[Dependency],
+        repository: Repository,
     ) -> EcmaScriptResolver:
-        return EcmaScriptResolver(paths, dependencies, repository)
+        return EcmaScriptResolver(list(files), dependencies, repository)
 
 
 def _text(node: Node | None) -> str:

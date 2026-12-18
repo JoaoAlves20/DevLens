@@ -13,7 +13,7 @@ under every root, the root closest to the importing file first, plus the reposit
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from functools import cache
 from pathlib import PurePosixPath
 
@@ -72,9 +72,12 @@ class PythonPlugin:
         return ParsedFile(imports=imports, functions=functions)
 
     def resolver(
-        self, paths: Sequence[str], dependencies: Sequence[Dependency], repository: Repository
+        self,
+        files: Mapping[str, ParsedFile],
+        dependencies: Sequence[Dependency],
+        repository: Repository,
     ) -> PythonResolver:
-        return PythonResolver(paths, dependencies)
+        return PythonResolver(list(files), dependencies)
 
 
 def _text(node: Node | None) -> str:

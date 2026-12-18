@@ -1,5 +1,5 @@
 """Code analysis: imports, functions and the dependency graph, one plugin per language family
-(Python on Day 5, JavaScript and TypeScript on Day 6).
+(Python on Day 5, JavaScript and TypeScript on Day 6, Ruby on Day 7).
 
 Only ``ok`` files that are not vendored are parsed (D-037): third-party code copied into the
 repository is not part of its architecture. Generated files (bundles, ``dist/``, code written by
@@ -17,6 +17,7 @@ from devlens.code.ecmascript import EcmaScriptPlugin
 from devlens.code.graph import build_graph, most_imported
 from devlens.code.plugin import LanguagePlugin, ParsedFile, RawImport, Repository, Resolution
 from devlens.code.python import PythonPlugin
+from devlens.code.ruby import RubyPlugin
 from devlens.report import (
     Dependency,
     Edge,
@@ -31,7 +32,7 @@ from devlens.report import (
 #: The registered plugins, by language name (D-046).
 PLUGINS: dict[str, LanguagePlugin] = {
     language: plugin
-    for plugin in (PythonPlugin(), EcmaScriptPlugin())
+    for plugin in (PythonPlugin(), EcmaScriptPlugin(), RubyPlugin())
     for language in plugin.languages
 }
 
@@ -61,7 +62,7 @@ def analyze_code(
         readable=frozenset(e.path for e in files if e.status is FileStatus.OK),
     )
     for plugin, paths in by_plugin.items():
-        resolver = plugin.resolver(paths, dependencies, repository)
+        resolver = plugin.resolver({p: parsed[p] for p in paths}, dependencies, repository)
         for path in paths:
             for raw in parsed[path].imports:
                 _record(path, raw, resolver.resolve(path, raw), edges, external)

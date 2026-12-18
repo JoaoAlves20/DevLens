@@ -29,6 +29,7 @@ dependencies = [
     "networkx>=3.4",
     "tree-sitter-javascript>=0.25",
     "tree-sitter-typescript>=0.23",
+    "tree-sitter-ruby>=0.23",
 ]
 
 [project.urls]
