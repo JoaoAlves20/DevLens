@@ -28,6 +28,13 @@ project uses [Semantic Versioning](https://semver.org/).
   `imports`; Node built-ins are standard library, declared npm packages third-party (D-053).
 - JS/TS functions with the complexity of ESLint's `complexity` rule, callbacks measured on
   their own (D-054).
+- Ruby and Rails (Day 7): `require` and `require_relative` resolved through the `lib/`, `test/`
+  and `spec/` folders, and constants resolved as Zeitwerk loads them: the autoload roots of
+  Rails applications, engines and gems (D-055), looked up through the enclosing modules as Ruby
+  does (D-056). Core and standard library constants are standard library, those of a declared
+  gem third-party (D-057).
+- Ruby methods (`User#save`, `User.find`) with the complexity of RuboCop's
+  `Metrics/CyclomaticComplexity` (D-058).
 
 ### Changed
 - Generated files (bundles, `dist/`, code written by tools) stay in the import graph but list

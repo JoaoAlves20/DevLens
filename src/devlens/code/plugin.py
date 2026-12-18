@@ -14,7 +14,7 @@ may change until third-party plugins are allowed.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -33,12 +33,21 @@ class RawImport:
     #: empty in JavaScript, where they do not change which file is imported.
     names: tuple[str, ...]
     line: int
+    #: How it was written, for languages with several kinds of import: ``require``,
+    #: ``require_relative`` and ``constant`` in Ruby (D-055). Empty elsewhere.
+    form: str = ""
+    #: Where a Ruby constant was written: the enclosing classes and modules, innermost first, as
+    #: ``Module.nesting`` gives them (D-056). Empty elsewhere.
+    nesting: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class ParsedFile:
     imports: list[RawImport] = field(default_factory=list)
     functions: list[Function] = field(default_factory=list)
+    #: What the file defines, for languages that import names rather than files: the classes,
+    #: modules and constants of a Ruby file, fully qualified (``Admin::User``).
+    definitions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -84,7 +93,10 @@ class LanguagePlugin(Protocol):
     def parse(self, path: str, source: bytes) -> ParsedFile: ...
 
     def resolver(
-        self, paths: Sequence[str], dependencies: Sequence[Dependency], repository: Repository
+        self,
+        files: Mapping[str, ParsedFile],
+        dependencies: Sequence[Dependency],
+        repository: Repository,
     ) -> Resolver:
-        """Build the resolver for the parsed files ``paths`` of this plugin's languages."""
+        """Build the resolver for the parsed ``files`` of this plugin's languages, by path."""
         ...
