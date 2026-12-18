@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import re
+from collections import defaultdict
 from collections.abc import Sequence
-from fnmatch import fnmatchcase
-from pathlib import Path, PurePosixPath
+from fnmatch import translate
+from functools import cache
+from pathlib import Path
 
 from devlens.report import (
     Dependency,
@@ -52,20 +55,31 @@ def analyze_stack(root: Path, files: Sequence[FileEntry]) -> tuple[Stack, list[F
 
     dependencies.sort(key=lambda d: (d.manifest, d.name, _SCOPE_ORDER.index(d.scope)))
     paths = [f.path for f in own]
-    technologies = [t for tech in CATALOG if (t := _detect(tech, dependencies, paths))]
+    # Every technology looks at every path: index them by file name once.
+    by_name: dict[str, list[int]] = defaultdict(list)
+    for index, path in enumerate(paths):
+        by_name[path.rpartition("/")[2]].append(index)
+    technologies = [t for tech in CATALOG if (t := _detect(tech, dependencies, paths, by_name))]
     technologies.sort(key=lambda t: (_CATEGORY_ORDER.index(t.category), t.name.lower()))
     return Stack(technologies=technologies, dependencies=dependencies), findings
 
 
 def _detect(
-    tech: Tech, dependencies: Sequence[Dependency], paths: Sequence[str]
+    tech: Tech,
+    dependencies: Sequence[Dependency],
+    paths: Sequence[str],
+    by_name: dict[str, list[int]],
 ) -> Technology | None:
     wanted = set(tech.packages)
     declared = sorted(
         (d for d in dependencies if (d.ecosystem, d.name) in wanted),
         key=lambda d: (_SCOPE_ORDER.index(d.scope), d.manifest),
     )
-    files = [p for p in paths if _matches(tech, p)]
+    found = {index for name in tech.filenames for index in by_name.get(name, ())}
+    pattern = _pattern(tech)
+    if pattern is not None:
+        found.update(index for index, path in enumerate(paths) if pattern.match(path))
+    files = [paths[index] for index in sorted(found)]
     evidence = list(dict.fromkeys([d.manifest for d in declared] + files))
     if not evidence:
         return None
@@ -75,9 +89,13 @@ def _detect(
     )
 
 
-def _matches(tech: Tech, path: str) -> bool:
-    name = PurePosixPath(path).name
-    return name in tech.filenames or any(fnmatchcase(path, pattern) for pattern in tech.paths)
+@cache
+def _pattern(tech: Tech) -> re.Pattern[str] | None:
+    """The ``fnmatch`` patterns of ``tech`` as one compiled expression (case-sensitive, as
+    ``fnmatchcase``)."""
+    if not tech.paths:
+        return None
+    return re.compile("|".join(f"(?:{translate(pattern)})" for pattern in tech.paths))
 
 
 __all__ = ["analyze_stack"]

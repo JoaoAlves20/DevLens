@@ -144,6 +144,25 @@ def _clone_message(url: str, stderr: str) -> str:
     return f"Could not clone {url}: {detail}"
 
 
+def tracks_files(folder: Path, *, timeout: float = 60) -> bool:
+    """Whether ``folder`` is inside a Git work tree that tracks files in it (D-059).
+
+    A folder of a repository's subtree counts; a folder that only sits below a repository
+    without being part of it (a home directory under version control that ignores ``*``) does
+    not, so its rules are never applied to an unrelated project.
+    """
+    with tempfile.TemporaryDirectory(prefix="devlens-hooks-") as hooks:
+        try:
+            args = safe_args(Path(hooks), f"safe.directory={folder.as_posix()}")
+        except GitNotFoundError:
+            return False
+        try:
+            result = _run([*args, "ls-files", "-z", "--", "."], cwd=folder, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return False
+    return result.returncode == 0 and bool(result.stdout.strip("\0"))
+
+
 def head_info(repo: Path, *, timeout: float = 30) -> tuple[str | None, str | None]:
     """Commit SHA and branch of ``repo``, or ``None`` when they cannot be read safely."""
     with tempfile.TemporaryDirectory(prefix="devlens-hooks-") as hooks:

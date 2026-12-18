@@ -2,7 +2,9 @@
 (Python on Day 5, JavaScript and TypeScript on Day 6).
 
 Only ``ok`` files that are not vendored are parsed (D-037): third-party code copied into the
-repository is not part of its architecture.
+repository is not part of its architecture. Generated files (bundles, ``dist/``, code written by
+tools) stay in the graph, since code imports them, but list no functions (D-060): nobody
+maintains them, and a bundle would top every complexity ranking.
 """
 
 from __future__ import annotations
@@ -66,7 +68,7 @@ def analyze_code(
 
     enriched = [
         entry.model_copy(update={"functions": parsed[entry.path].functions})
-        if entry.path in parsed
+        if entry.path in parsed and entry.origin is not FileOrigin.GENERATED
         else entry
         for entry in files
     ]

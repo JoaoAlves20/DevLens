@@ -189,6 +189,21 @@ def test_analyze_code_builds_the_graph(tmp_path: Path) -> None:
     assert digraph.edges["pkg/cli.py", "pkg/core.py"]["imports"] == 2
 
 
+def test_generated_files_are_nodes_without_functions(tmp_path: Path) -> None:
+    files = [
+        write(tmp_path, "app.py", "from gen import api_pb2\n"),
+        write(tmp_path, "gen/api_pb2.py", "def build():\n    pass\n").model_copy(
+            update={"origin": FileOrigin.GENERATED}
+        ),
+    ]
+
+    enriched, graph = analyze_code(tmp_path, files, [])
+
+    assert graph.nodes == ["app.py", "gen/api_pb2.py"]
+    assert [(e.source, e.target) for e in graph.edges] == [("app.py", "gen/api_pb2.py")]
+    assert {e.path: e.functions for e in enriched}["gen/api_pb2.py"] is None
+
+
 def test_relative_import_from_a_folder_without_init(resolver: PythonResolver) -> None:
     assert resolve(resolver, "scripts/tool.py", ".", "logging") == Resolution(
         targets=("scripts/logging.py",)

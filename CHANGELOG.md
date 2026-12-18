@@ -29,9 +29,18 @@ project uses [Semantic Versioning](https://semver.org/).
 - JS/TS functions with the complexity of ESLint's `complexity` rule, callbacks measured on
   their own (D-054).
 
+### Changed
+- Generated files (bundles, `dist/`, code written by tools) stay in the import graph but list
+  no functions, so they no longer fill the complexity ranking (D-060).
+- Technology detection is about 20 times faster on large repositories (4.0 s → 0.2 s on
+  Django), with the same result.
+
 ### Fixed
 - `--format json` on stdout failed on Windows consoles when the report had characters outside
   the console's code page; the JSON is now always written as UTF-8.
+- Analyzing a folder inside a Git repository (an app of a monorepo) now applies the
+  repository's `.gitignore` rules and reports its commit (D-059); ignored build copies were
+  parsed as code.
 
 ## [0.1.0] - 2026-12-17
 
