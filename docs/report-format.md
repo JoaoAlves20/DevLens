@@ -193,6 +193,7 @@ as declared.
 | `Pipfile` | `PyPI` | `runtime`, `dev` |
 | `package.json` | `npm` | `runtime`, `dev`, `optional`, `peer` |
 | `Gemfile` (plain `gem "name"` lines) | `RubyGems` | `dev` inside `:development` / `:test` groups, `runtime` otherwise |
+| `*.gemspec` (plain `add_dependency "name"` lines, D-061) | `RubyGems` | `dev` for `add_development_dependency`, `runtime` otherwise |
 | `go.mod` (direct requirements, not `// indirect`) | `Go` | `runtime` |
 | `Cargo.toml` | `crates.io` | `runtime`, `dev` (dev and build dependencies) |
 | `composer.json` (not `php` / `ext-*`) | `Packagist` | `runtime`, `dev` |
@@ -285,8 +286,8 @@ metaprogramming (`constantize`) cannot be: such references are `unresolved`, nev
 | `kind` | Meaning (Ruby) |
 |---|---|
 | `stdlib` | Ruby's core and standard library, default and bundled gems included (`json`, `JSON`, `StandardError`) |
-| `third_party` | A gem of the `Gemfile` (`package`), by name: `rack-attack` is `rack/attack` and `Rack::Attack`, `factory_bot_rails` is `FactoryBot`; `rails` also provides `ActiveRecord`, `ActionController`, `Rack`... |
-| `unresolved` | Anything else: a gem not in the `Gemfile` (a dependency of a dependency, or declared only in a `.gemspec`), an inherited constant, a typo |
+| `third_party` | A gem of a `Gemfile` or `.gemspec` (`package`), by name: `rack-attack` is `rack/attack` and `Rack::Attack`, `factory_bot_rails` is `FactoryBot`; `rails` also provides `ActiveRecord`, `ActionController`, `Rack`... |
+| `unresolved` | Anything else: a gem declared in no `Gemfile` or `.gemspec` (a dependency of a dependency), an inherited constant, a typo |
 
 ## Findings
 

@@ -1,8 +1,9 @@
 """Reading the dependencies declared in package manifests (D-043).
 
 Manifests are parsed as data (JSON, TOML or a few line patterns): nothing is executed, resolved
-or installed (ADR 0006). A ``Gemfile`` is Ruby code, so only its plain ``gem "name"`` lines are
-read; anything computed at run time is ignored.
+or installed (ADR 0006). A ``Gemfile`` and a ``.gemspec`` are Ruby code, so only their plain
+``gem "name"`` and ``add_dependency "name"`` lines are read; anything computed at run time is
+ignored.
 """
 
 from __future__ import annotations
@@ -35,6 +36,8 @@ def parser_for(path: str) -> Parser | None:
     name = PurePosixPath(path).name
     if name in _BY_NAME:
         return _BY_NAME[name]
+    if name.endswith(".gemspec"):
+        return parse_gemspec
     parent = PurePosixPath(path).parent.name
     if name.endswith(".txt") and (name.startswith("requirements") or parent == "requirements"):
         return parse_requirements
@@ -192,6 +195,32 @@ def parse_gemfile(path: str, text: str) -> list[Dependency]:
             )
         elif _BLOCK_START.search(line):
             blocks.append(False)
+    return deps
+
+
+_GEMSPEC_DEPENDENCY = re.compile(
+    r"""^\s*\w+\.add_(runtime_|development_)?dependency\s*\(?\s*["']([^"']+)["'](.*)$"""
+)
+_GEMSPEC_VERSION = re.compile(r"""^\s*,\s*\[?\s*["']([~<>=!]*\s*[0-9][^"']*)["']""")
+
+
+def parse_gemspec(path: str, text: str) -> list[Dependency]:
+    """``spec.add_dependency "railties", ">= 7"``: what a gem needs to run, and
+    ``add_development_dependency``, to be developed (D-061)."""
+    deps = []
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].rstrip()
+        if match := _GEMSPEC_DEPENDENCY.match(line):
+            version = _GEMSPEC_VERSION.match(match[3])
+            deps.append(
+                Dependency(
+                    name=match[2],
+                    ecosystem=Ecosystem.RUBYGEMS,
+                    version=version[1].strip() if version else None,
+                    scope=DEV if match[1] == "development_" else RUNTIME,
+                    manifest=path,
+                )
+            )
     return deps
 
 

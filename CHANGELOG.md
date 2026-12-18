@@ -35,6 +35,8 @@ project uses [Semantic Versioning](https://semver.org/).
   gem third-party (D-057).
 - Ruby methods (`User#save`, `User.find`) with the complexity of RuboCop's
   `Metrics/CyclomaticComplexity` (D-058).
+- Gem dependencies declared in `.gemspec` files (`add_dependency`,
+  `add_development_dependency`) are read like those of the `Gemfile` (D-061).
 
 ### Changed
 - Generated files (bundles, `dist/`, code written by tools) stay in the import graph but list
