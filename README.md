@@ -1,6 +1,7 @@
 # DevLens
 
 [![CI](https://github.com/JoaoAlves20/DevLens/actions/workflows/ci.yml/badge.svg)](https://github.com/JoaoAlves20/DevLens/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/devlens-analyzer)](https://pypi.org/project/devlens-analyzer/)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -8,36 +9,52 @@
 
 > Static engineering analysis for code repositories.
 
-DevLens takes a Git repository (a public URL or a local path) and produces a technical
-report about it: how it is structured, what it is built with, where its architecture
-is fragile, what code is duplicated, which dependencies are vulnerable, and what to
-improve first.
+DevLens takes a Git repository (a public URL or a local folder) and produces a technical
+report about it: how it is structured, what it is built with, how its files depend on each
+other, which functions are the most complex, and what to look at first.
 
-**It is not a chatbot that reads code.** Every finding comes from deterministic
-analysis (parsing, dependency graphs, hashing and metrics), always points to the
-exact file and line, and the same input always yields the same report.
+**It is not a chatbot that reads code.** Everything comes from deterministic analysis
+(parsing, dependency graphs and metrics), points to the exact file and line, and the same
+input always gives the same report. Nothing from the analyzed repository is ever executed.
 
-> **Status:** early development (v0.1.0: `analyze` reports the structure and the stack of a repository; architecture analyzers arrive next). See the [roadmap](#roadmap).
+![devlens analyze lobsters/lobsters](docs/images/demo.gif)
 
-## Planned features
+## What it does today
 
 | Area | What DevLens reports |
 |---|---|
-| **Structure** | Directory tree, lines of code per language, largest files, project hygiene (tests, CI, docs) |
-| **Technologies** | Languages, frameworks, build tools, CI and containers detected from manifests |
-| **Architecture** | Dependency graph, circular dependencies, god modules, instability, complexity, layer-rule violations, blast radius (what breaks if a file changes) |
-| **Functions** | Functions and methods per file, with size and complexity |
-| **Rails** | Dependency graph inferred from Zeitwerk conventions, fat controllers / models, end-of-life Rails versions |
-| **History** | Churn, ownership and hotspots (files that change often and are complex), from Git history |
-| **Duplication** | Copy-pasted code, including clones with renamed identifiers |
-| **Diagrams** | Mermaid / Graphviz architecture diagrams; interactive graph, treemap and dependency matrix in the web UI |
-| **Dependencies** | Known vulnerabilities (OSV.dev), outdated packages, licenses |
-| **Report** | Health score, prioritized findings with evidence, JSON / Markdown / HTML / SARIF |
+| **Structure** | Files and lines of code (code, comment, blank) per language, the folder tree with its size, the largest files, and whether files are authored, generated or vendored |
+| **Project hygiene** | README, license, tests, CI, lockfile, docs, changelog and contributing guide, each with the files that prove it |
+| **Stack** | Dependencies declared in `pyproject.toml`, `requirements*.txt`, `Pipfile`, `package.json`, `Gemfile`, `*.gemspec`, `go.mod`, `Cargo.toml` and `composer.json`; frameworks, databases, test and quality tools, package managers, CI and containers, with the evidence for each |
+| **Import graph** | Which file imports which, for **Python**, **JavaScript / TypeScript** and **Ruby / Rails**, plus every external import classified as standard library, third-party (a declared dependency) or unresolved |
+| **Functions** | Every function and method per file, with its lines, lines of code and cyclomatic complexity |
+| **Findings** | Large files, missing hygiene items and lockfiles, manifests that cannot be read, each with a severity and a location |
 
-Supported languages in v1: **Python**, **JavaScript / TypeScript** and **Ruby on Rails**.
-More languages can be added as plugins.
+The terminal shows a summary; `--format json` gives the full report, described in
+[docs/report-format.md](docs/report-format.md) and validated by a
+[JSON Schema](schema/report.schema.json).
+
+### Numbers you can check
+
+The complexity of each function is the same number the reference tool of its language gives,
+verified on real projects:
+
+| Language | Same as | Checked on |
+|---|---|---|
+| Python | [Radon](https://radon.readthedocs.io/) | DevLens itself: 240 of 240 functions |
+| JavaScript / TypeScript | ESLint's `complexity` rule | express, axios, zod, vite: 28 403 of 28 403 functions |
+| Ruby | RuboCop's `Metrics/CyclomaticComplexity` | mastodon, lobsters, devise, sidekiq: 12 027 of 12 027 methods |
+
+Imports are resolved the way each language does it:
+- **Python:** packages, `src/` layouts and monorepos.
+- **JavaScript / TypeScript:** relative paths, `tsconfig.json` / `jsconfig.json` `paths`, workspaces and `package.json` `imports`.
+- **Ruby:** `require`, `require_relative` and Rails / Zeitwerk constants, looked up through the enclosing modules as Ruby does.
+
+What cannot be known without running the code is marked `unresolved`, never guessed.
 
 ## Install
+
+DevLens needs Python 3.11 or later; analyzing a remote repository also needs `git`.
 
 ```bash
 pipx install devlens-analyzer     # or: uv tool install devlens-analyzer
@@ -45,29 +62,106 @@ devlens --version
 ```
 
 The package is called `devlens-analyzer` on PyPI because `devlens` was already taken
-([D-041](DECISIONS.md)); the command is `devlens`. Cloning remote repositories needs `git`.
+([D-041](DECISIONS.md)); the command is `devlens`.
 
-## Ways to use it
+> **Version note:** the release on PyPI is 0.1.0 (structure and stack). The import graph and
+> the functions arrive on PyPI with 0.2.0; to use them now, install from GitHub:
+> `pipx install git+https://github.com/JoaoAlves20/DevLens`.
+
+## Usage
 
 ```bash
-devlens analyze owner/repo                      # summary in the terminal
+devlens analyze owner/repo                      # a GitHub repository: summary in the terminal
 devlens analyze https://gitlab.com/group/repo   # any public https:// Git URL
-devlens analyze ./my-project -o report.json     # a local folder, report saved as JSON
+devlens analyze ./my-project                    # a local folder
+devlens analyze ./my-project -o report.json     # the full report saved as JSON
 devlens analyze owner/repo --format json | jq . # JSON on stdout (progress goes to stderr)
-devlens serve                                   # local web UI (Day 14+)
+devlens info                                    # what this version analyzes
 ```
 
-Remote repositories are cloned shallowly into a temporary folder that is deleted afterwards,
-without hooks, submodules, LFS or your Git credentials, and nothing from them is ever
-executed ([ADR 0006](docs/adr/0006-safe-repository-ingestion.md)). Limits can be raised
-with `--max-size`, `--max-files`, `--timeout` and `--max-file-size`. The report format is
-described in [docs/report-format.md](docs/report-format.md).
+| Option | Default | Meaning |
+|---|---|---|
+| `-f`, `--format` | `text` | `text`: summary in the terminal; `json`: the full report |
+| `-o`, `--output` | | Write the report to a file (the format comes from the extension) |
+| `--max-size` | `500MB` | Largest repository accepted |
+| `--max-files` | `50000` | Most files accepted |
+| `--max-file-size` | `1MB` | Larger files are listed but not parsed |
+| `--timeout` | `300` | Seconds allowed for cloning |
 
-The local web UI follows a dark, graph-centric "HUD" style
-([visual direction](docs/design/visual-direction.md)).
-The GitHub Action will comment on pull requests with the change in health score.
-Everything runs locally: there is no hosted service. A static demo with pre-generated
-reports will be published on GitHub Pages.
+**Safe by design** ([ADR 0006](docs/adr/0006-safe-repository-ingestion.md)):
+- Remote repositories are cloned shallowly into a temporary folder that is deleted afterwards.
+- The clone runs without hooks, submodules, LFS or your Git credentials.
+- Files are read as data and never executed.
+- In a local Git repository, files ignored by `.gitignore` are skipped.
+- Everything runs on your machine: there is no hosted service.
+
+## What the results look like
+
+<details>
+<summary>The whole terminal summary of <code>devlens analyze lobsters/lobsters</code></summary>
+
+![DevLens summary of lobsters/lobsters](docs/images/summary.png)
+
+</details>
+
+An excerpt of the JSON report of the same repository:
+
+```json
+{
+  "files": [
+    {
+      "path": "app/controllers/about_controller.rb",
+      "language": "Ruby",
+      "origin": "authored",
+      "lines": { "code": 34, "comment": 0, "blank": 4 },
+      "functions": [
+        {
+          "name": "AboutController#four_oh_four",
+          "line": 5,
+          "end_line": 9,
+          "code_lines": 5,
+          "complexity": 1
+        }
+      ]
+    }
+  ],
+  "graph": {
+    "edges": [
+      {
+        "source": "Rakefile",
+        "target": "config/application.rb",
+        "imports": [
+          { "module": "config/application", "line": 4 },
+          { "module": "Lobsters::Application", "line": 6 }
+        ]
+      }
+    ],
+    "external": [
+      {
+        "path": ".active_record_doctor.rb",
+        "line": 1,
+        "module": "ActiveRecordDoctor",
+        "kind": "third_party",
+        "package": "active_record_doctor"
+      }
+    ]
+  }
+}
+```
+
+## Coming next
+
+| Area | What DevLens will report |
+|---|---|
+| **Architecture** | Circular dependencies, god modules, instability, layer-rule violations, blast radius (what breaks if a file changes) |
+| **Rails** | Fat controllers and models, end-of-life Rails versions |
+| **History** | Churn, ownership and hotspots (files that change often and are complex), from Git history |
+| **Duplication** | Copy-pasted code, including clones with renamed identifiers |
+| **Diagrams** | Mermaid / Graphviz architecture diagrams |
+| **Dependencies** | Known vulnerabilities (OSV.dev), outdated packages, licenses |
+| **Report** | Health score, Markdown / HTML / SARIF reports |
+| **Web UI** | `devlens serve`: a local dashboard in a dark, graph-centric "HUD" style ([visual direction](docs/design/visual-direction.md)) with an interactive graph, treemap and dependency matrix |
+| **CI** | A GitHub Action that comments on pull requests with the change in health score |
 
 ## Development
 
@@ -83,7 +177,9 @@ uv run devlens --version
 uv run pytest                 # tests + coverage
 uv run ruff check .           # lint
 uv run mypy                   # strict type checking
-uv run python -m devlens.schema   # regenerate schema/report.schema.json after model changes
+uv run python -m devlens.schema         # regenerate schema/report.schema.json after model changes
+uv run python scripts/pypi_readme.py    # regenerate the PyPI page after editing a README
+uv run --with pillow python scripts/readme_assets.py   # regenerate the previews above
 ```
 
 ## How this project is built
@@ -96,6 +192,7 @@ recorded:
 - [DECISIONS.md](DECISIONS.md): log of every decision
 - [docs/adr/](docs/adr/): architecture decision records
 - [ROADMAP.md](ROADMAP.md): scope of every session
+- [CHANGELOG.md](CHANGELOG.md): what changed in each version
 
 ## Roadmap
 
@@ -104,11 +201,11 @@ one [milestone](https://github.com/JoaoAlves20/DevLens/milestones) per version.
 
 | Phase | Milestone | Content |
 |---|---|---|
-| 1. Engine and CLI | v0.1.0 | Safe ingestion, report contract, structure and technology detection |
-| | v0.2.0 | Import graphs (Python, JS/TS, Ruby/Zeitwerk), functions per file, architecture metrics, blast radius, layer rules, diagrams |
+| 1. Engine and CLI | v0.1.0 ✅ | Safe ingestion, report contract, structure and technology detection |
+| | v0.2.0 | Import graphs (Python, JS/TS, Ruby/Zeitwerk) ✅, functions per file ✅, architecture metrics, blast radius, layer rules, diagrams |
 | | v0.3.0 | Duplication, dependencies and vulnerabilities, churn / ownership / hotspots, health score, reports |
 | 2. Local web UI | v0.4.0 | `devlens serve`, HUD dashboard, interactive graph, treemap, matrix, findings explorer |
-| 3. Launch | v1.0.0 | GitHub Action, static demo, PyPI release |
+| 3. Launch | v1.0.0 | GitHub Action, static demo |
 
 ## License
 
