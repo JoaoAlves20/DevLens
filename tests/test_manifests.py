@@ -12,6 +12,7 @@ from devlens.stack.manifests import (
     parse_cargo_toml,
     parse_composer_json,
     parse_gemfile,
+    parse_gemspec,
     parse_go_mod,
     parse_package_json,
     parse_pipfile,
@@ -241,3 +242,27 @@ def test_parser_for(path: str, expected: object) -> None:
 def test_python_names_are_normalized() -> None:
     assert normalize_python_name("Flask_SQLAlchemy") == "flask-sqlalchemy"
     assert normalize_python_name("zope.interface") == "zope-interface"
+
+
+def test_gemspec() -> None:
+    text = dedent("""
+        Gem::Specification.new do |spec|
+          spec.name = "tool"
+          spec.add_dependency "railties", ">= 7.0"
+          spec.add_runtime_dependency("warden", "~> 1.2.3")
+          s.add_dependency 'bcrypt', ['>= 3.0', '< 4']
+          spec.add_dependency "orm_adapter" # no version
+          spec.add_development_dependency "rake"
+          # spec.add_dependency "commented"
+          spec.add_dependency name_from_a_variable
+        end
+    """)
+
+    assert summary(parse_gemspec("tool.gemspec", text)) == {
+        ("railties", ">= 7.0", "runtime"),
+        ("warden", "~> 1.2.3", "runtime"),
+        ("bcrypt", ">= 3.0", "runtime"),
+        ("orm_adapter", None, "runtime"),
+        ("rake", None, "dev"),
+    }
+    assert parser_for("gems/tool/tool.gemspec") is parse_gemspec
