@@ -63,12 +63,19 @@ Apart from `generated_at`, the same input produces the same report.
 - **`origin`** (D-037): `authored`, `generated` (lockfiles, `dist/`, `coverage/`, `*.min.js`,
   files whose first lines say `@generated` or `DO NOT EDIT`...) or `vendored` (`vendor/`,
   `third_party/`...). Only `authored` files count in `structure`.
-- **`functions`** (D-024, D-049): present for the files a language plugin parsed (Python
-  today), sorted by line. `name` is qualified by the enclosing classes and functions
-  (`Parser.parse`, `main.helper`); `code_lines` counts like `lines.code`; `complexity` is the
-  cyclomatic complexity, with the same numbers as Radon (D-048): 1, plus one for each `if`,
-  `elif`, ternary, `for`, `while`, `except`, `case`, `assert`, `and` / `or`, comprehension
-  `for` / `if`, and `else` after a loop or a `try`. Nested functions are measured on their own.
+- **`functions`** (D-024, D-049): present for the files a language plugin parsed (Python,
+  JavaScript, TypeScript), sorted by line. `name` is qualified by the enclosing classes and
+  functions (`Parser.parse`, `main.helper`); `code_lines` counts like `lines.code`;
+  `complexity` is the cyclomatic complexity. Nested functions are measured on their own.
+  - Python, the same numbers as Radon (D-048): 1, plus one for each `if`, `elif`, ternary,
+    `for`, `while`, `except`, `case`, `assert`, `and` / `or`, comprehension `for` / `if`, and
+    `else` after a loop or a `try`.
+  - JavaScript / TypeScript, the same numbers as ESLint's `complexity` rule (D-054): 1, plus
+    one for each `if`, ternary, `for` / `for...in` / `for...of`, `while`, `do`, `catch`,
+    `case`, `&&` / `||` / `??` (and `&&=` / `||=` / `??=`), `?.` and default value. Anonymous
+    functions take the name of what they are assigned to (`const load = () => {}` is `load`),
+    or `<anonymous>` (callbacks); `export default function () {}` is `default`. Declaration
+    files (`.d.ts`) list no functions (D-051).
 
 | `status` | Meaning |
 |---|---|
@@ -207,7 +214,7 @@ OSV.dev. Manifests inside vendored folders are ignored.
 | `edges` | `source` imports `target`, both files of the repository; `imports` lists the statements, as written, sorted by line. Sorted by source, then target |
 | `external` | Imports that are not files of the repository, one per file and module, sorted by path and line |
 
-Supported languages: **Python** (JavaScript / TypeScript and Ruby follow, see the roadmap).
+Supported languages: **Python**, **JavaScript / TypeScript** (Ruby follows, see the roadmap).
 
 **How Python imports are resolved** (D-047). Each file belongs to a *root*: the folder above
 its top-level package (the first parent folder without `__init__.py`). That covers the `src/`
@@ -222,6 +229,31 @@ An import of a folder without any file (a namespace package) is neither an edge 
 | `stdlib` | The Python standard library (any version from 3.0; local files shadow it only in the importing file's own root) |
 | `third_party` | Provided by a declared PyPI dependency (`package`); known differences between import and distribution names are handled (`yaml` → `PyYAML`, `cv2` → `opencv-python`...) |
 | `unresolved` | Not a file of the repository, not the standard library, not a declared dependency: an undeclared dependency, a typo, or a module created at run time |
+
+**How JavaScript / TypeScript imports are resolved** (D-052, D-053). An import is `import ...
+from`, `export ... from`, `import x = require()`, or a `require()` / `import()` whose argument
+is fixed text (`require(name)` cannot be followed without running the code and is left out);
+type-only imports count. Resolution follows TypeScript and Node, in this order:
+
+1. Relative paths (`./`, `../`), tried as written, then with `.ts` `.tsx` `.d.ts` `.js` `.jsx`
+   `.mts` `.cts` `.mjs` `.cjs`, then as a folder with an `index` file; `./x.js` written in
+   TypeScript names `x.ts`. A bundler query (`./icon.svg?url`) is ignored.
+2. `paths` and `baseUrl` of the closest `tsconfig.json` or `jsconfig.json` (comments allowed;
+   `extends` followed; `references` used when the file sets no `paths` itself, as Vite does),
+   then of the configurations above it.
+3. `#name`: the `imports` field of the closest `package.json`.
+4. The repository's own packages (any `package.json` with a `name`: monorepo workspaces),
+   through `exports`, `module`, `main` or `types`; a path into the build output (`dist/`,
+   `lib/`...) also tries the same file under `src/`.
+
+An import of a file that exists but is not code (`./style.css`, `./data.json`) is neither an
+edge nor external.
+
+| `kind` | Meaning (JavaScript / TypeScript) |
+|---|---|
+| `stdlib` | A Node.js built-in module (`fs`, `node:test`) |
+| `third_party` | A declared npm dependency (`package`: `react`, `@scope/name`) |
+| `unresolved` | Anything else: an undeclared package, a missing file, a bundler virtual module (`virtual:x`), another runtime's module (`bun:test`) |
 
 ## Findings
 

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Protocol
 
 from devlens.report import Dependency, Function, ImportKind
@@ -25,9 +26,11 @@ from devlens.report import Dependency, Function, ImportKind
 class RawImport:
     """One import statement, before resolution."""
 
-    #: The module as written, relative ones with their leading dots: ``a.b``, ``..utils``, ``.``.
+    #: The module as written: ``a.b``, ``..utils`` and ``.`` in Python, ``./a``, ``react`` and
+    #: ``@/lib/db`` in JavaScript.
     module: str
-    #: The names imported from it (``from m import a, b``); empty for ``import m``.
+    #: The names imported from it (``from m import a, b``); empty for ``import m``, and always
+    #: empty in JavaScript, where they do not change which file is imported.
     names: tuple[str, ...]
     line: int
 
@@ -53,16 +56,35 @@ class Resolution:
     package: str | None = None
 
 
+@dataclass(frozen=True)
+class Repository:
+    """What a resolver may look at besides the parsed files: every listed path, and the content
+    of the files the walker accepted (``ok``), such as ``tsconfig.json`` or ``package.json``."""
+
+    root: Path
+    #: Every path listed by the walker, whatever its status: a file that exists but is not code
+    #: (an image, a stylesheet) is still the target of an import.
+    paths: frozenset[str]
+    #: The ``ok`` paths, safe to read (ADR 0006).
+    readable: frozenset[str]
+
+    def read(self, path: str) -> bytes | None:
+        return (self.root / path).read_bytes() if path in self.readable else None
+
+
 class Resolver(Protocol):
     def resolve(self, importer: str, raw: RawImport) -> Resolution: ...
 
 
 class LanguagePlugin(Protocol):
-    #: The language name used by the structure analysis (``structure.languages``).
-    language: str
+    #: The language names used by the structure analysis (``structure.languages``). Languages
+    #: that import each other (JavaScript and TypeScript) share one plugin, so one resolver.
+    languages: tuple[str, ...]
 
     def parse(self, path: str, source: bytes) -> ParsedFile: ...
 
-    def resolver(self, paths: Sequence[str], dependencies: Sequence[Dependency]) -> Resolver:
-        """Build the resolver for the parsed files ``paths`` of this language."""
+    def resolver(
+        self, paths: Sequence[str], dependencies: Sequence[Dependency], repository: Repository
+    ) -> Resolver:
+        """Build the resolver for the parsed files ``paths`` of this plugin's languages."""
         ...

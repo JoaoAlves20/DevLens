@@ -14,18 +14,16 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
 from functools import cache
-from itertools import accumulate
 from pathlib import PurePosixPath
 
 import tree_sitter_python
 from tree_sitter import Language, Node, Parser, Query, QueryCursor
 
-from devlens.code.plugin import ParsedFile, RawImport, Resolution
+from devlens.code.metrics import Span, code_line_counter, complexity
+from devlens.code.plugin import ParsedFile, RawImport, Repository, Resolution
 from devlens.report import Dependency, Ecosystem, Function, ImportKind
 from devlens.structure import languages
-from devlens.structure.lines import line_kinds
 
 _PYTHON = languages.by_name("Python")
 
@@ -60,17 +58,8 @@ def _query() -> Query:
     return Query(_language(), _QUERY)
 
 
-@dataclass(frozen=True)
-class _Span:
-    """A byte range of the tree. ``function`` is the index of a function, ``None`` otherwise."""
-
-    start: int
-    end: int
-    function: int | None
-
-
 class PythonPlugin:
-    language = "Python"
+    languages: tuple[str, ...] = ("Python",)
 
     def parse(self, path: str, source: bytes) -> ParsedFile:
         tree = Parser(_language()).parse(source)
@@ -82,7 +71,9 @@ class PythonPlugin:
         functions.sort(key=lambda f: (f.line, f.name))
         return ParsedFile(imports=imports, functions=functions)
 
-    def resolver(self, paths: Sequence[str], dependencies: Sequence[Dependency]) -> PythonResolver:
+    def resolver(
+        self, paths: Sequence[str], dependencies: Sequence[Dependency], repository: Repository
+    ) -> PythonResolver:
         return PythonResolver(paths, dependencies)
 
 
@@ -123,7 +114,7 @@ def _functions(source: bytes, captures: dict[str, list[Node]]) -> list[Function]
     # Qualified names: the enclosing classes and functions, found by nesting of byte ranges.
     names: list[str] = []
     functions: list[Node] = []
-    bodies: list[_Span] = []
+    bodies: list[Span] = []
     open_scopes: list[tuple[int, str]] = []
     for node, is_function in scopes:
         while open_scopes and open_scopes[-1][0] <= node.start_byte:
@@ -138,11 +129,10 @@ def _functions(source: bytes, captures: dict[str, list[Node]]) -> list[Function]
             index = len(functions)
             functions.append(node)
             names.append(qualified)
-        bodies.append(_Span(span_start, span_end, index))
+        bodies.append(Span(span_start, span_end, index))
 
-    complexity = _complexity(len(functions), bodies, captures)
-    kinds = line_kinds(source.decode("utf-8", errors="replace").split("\n"), _PYTHON)
-    code_before = [0, *accumulate(kind == "code" for kind in kinds)]
+    totals = _complexity(len(functions), bodies, captures)
+    code_lines = code_line_counter(source, _PYTHON)
     result = []
     for index, node in enumerate(functions):
         first, last = node.start_point[0], node.end_point[0]
@@ -151,40 +141,21 @@ def _functions(source: bytes, captures: dict[str, list[Node]]) -> list[Function]
                 name=names[index],
                 line=first + 1,
                 end_line=last + 1,
-                code_lines=code_before[last + 1] - code_before[first],
-                complexity=complexity[index],
+                code_lines=code_lines(first, last),
+                complexity=totals[index],
             )
         )
     return result
 
 
-def _complexity(count: int, bodies: list[_Span], captures: dict[str, list[Node]]) -> list[int]:
-    """1 + the decision points whose innermost enclosing body is the function's own.
-
-    Points inside a nested function or class belong to it; as in Radon, an ``assert`` counts
-    once and nothing inside it counts.
+def _complexity(count: int, bodies: list[Span], captures: dict[str, list[Node]]) -> list[int]:
+    """Points inside a nested function or class belong to it; as in Radon, an ``assert``
+    counts once and nothing inside it counts (its own span, with no function, starts after it).
     """
     asserts = captures.get("assert", [])
-    spans = sorted(
-        [*bodies, *(_Span(n.start_byte + 1, n.end_byte, None) for n in asserts)],
-        key=lambda s: (s.start, -s.end),
-    )
-    points = sorted(n.start_byte for n in (*captures.get("decision", []), *asserts))
-    totals = [1] * count
-    stack: list[_Span] = []
-    next_span = 0
-    for point in points:
-        while next_span < len(spans) and spans[next_span].start <= point:
-            span = spans[next_span]
-            while stack and stack[-1].end <= span.start:
-                stack.pop()
-            stack.append(span)
-            next_span += 1
-        while stack and stack[-1].end <= point:
-            stack.pop()
-        if stack and stack[-1].function is not None:
-            totals[stack[-1].function] += 1
-    return totals
+    spans = [*bodies, *(Span(n.start_byte + 1, n.end_byte, None) for n in asserts)]
+    points = [n.start_byte for n in (*captures.get("decision", []), *asserts)]
+    return complexity(count, spans, points)
 
 
 # ---------------------------------------------------------------------------------- resolution
