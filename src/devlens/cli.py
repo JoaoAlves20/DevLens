@@ -442,5 +442,5 @@ def info() -> None:
     console.print("Analyzers:")
     console.print("  structure: languages, lines of code, folders, largest files, hygiene")
     console.print("  stack: declared dependencies, frameworks, tools, CI and containers")
-    console.print("  code: Python import graph, functions and their complexity")
+    console.print("  code: import graph, functions and complexity (Python, JavaScript, TypeScript)")
     console.print("Next: JavaScript / TypeScript and Ruby, architecture metrics.")

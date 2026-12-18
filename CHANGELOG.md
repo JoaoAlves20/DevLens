@@ -19,6 +19,15 @@ project uses [Semantic Versioning](https://semver.org/).
   imported files and the most complex functions.
 - Local Git repositories: files and folders ignored by `.gitignore` are skipped with the new
   reason `gitignored` (D-050).
+- JavaScript and TypeScript (Day 6): one plugin for `.js` `.mjs` `.cjs` `.jsx` `.ts` `.mts`
+  `.cts` `.tsx`; declaration files (`.d.ts`) are in the graph without functions (D-051).
+- JS/TS import graph: `import`, `export ... from`, `require()`, `import()` and TypeScript's
+  `import x = require()` with fixed text (D-052), resolved as TypeScript and Node do: relative
+  paths and `index` files, `tsconfig.json` / `jsconfig.json` `paths` and `baseUrl` (with
+  `extends` and `references`), the repository's own workspace packages and `package.json`
+  `imports`; Node built-ins are standard library, declared npm packages third-party (D-053).
+- JS/TS functions with the complexity of ESLint's `complexity` rule, callbacks measured on
+  their own (D-054).
 
 ### Fixed
 - `--format json` on stdout failed on Windows consoles when the report had characters outside

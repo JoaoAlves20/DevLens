@@ -1,4 +1,5 @@
-"""Code analysis (Day 5): imports, functions and the dependency graph, one plugin per language.
+"""Code analysis: imports, functions and the dependency graph, one plugin per language family
+(Python on Day 5, JavaScript and TypeScript on Day 6).
 
 Only ``ok`` files that are not vendored are parsed (D-037): third-party code copied into the
 repository is not part of its architecture.
@@ -10,8 +11,9 @@ from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
 
+from devlens.code.ecmascript import EcmaScriptPlugin
 from devlens.code.graph import build_graph, most_imported
-from devlens.code.plugin import LanguagePlugin, ParsedFile, RawImport, Resolution
+from devlens.code.plugin import LanguagePlugin, ParsedFile, RawImport, Repository, Resolution
 from devlens.code.python import PythonPlugin
 from devlens.report import (
     Dependency,
@@ -25,7 +27,11 @@ from devlens.report import (
 )
 
 #: The registered plugins, by language name (D-046).
-PLUGINS: dict[str, LanguagePlugin] = {plugin.language: plugin for plugin in (PythonPlugin(),)}
+PLUGINS: dict[str, LanguagePlugin] = {
+    language: plugin
+    for plugin in (PythonPlugin(), EcmaScriptPlugin())
+    for language in plugin.languages
+}
 
 
 def analyze_code(
@@ -33,7 +39,8 @@ def analyze_code(
 ) -> tuple[list[FileEntry], Graph]:
     """Parse every supported file, add its functions and build the import graph."""
     parsed: dict[str, ParsedFile] = {}
-    by_language: dict[str, list[str]] = defaultdict(list)
+    # By plugin, not by language: JavaScript and TypeScript files import each other.
+    by_plugin: dict[LanguagePlugin, list[str]] = defaultdict(list)
     for entry in files:
         plugin = PLUGINS.get(entry.language or "")
         if plugin is None or entry.status is not FileStatus.OK:
@@ -42,12 +49,17 @@ def analyze_code(
             continue
         # The walker already checked that this is a regular, small, non-binary file (ADR 0006).
         parsed[entry.path] = plugin.parse(entry.path, (root / entry.path).read_bytes())
-        by_language[plugin.language].append(entry.path)
+        by_plugin[plugin].append(entry.path)
 
     edges: dict[tuple[str, str], list[ImportRef]] = defaultdict(list)
     external: dict[tuple[str, str], ExternalImport] = {}
-    for language, paths in by_language.items():
-        resolver = PLUGINS[language].resolver(paths, dependencies)
+    repository = Repository(
+        root=root,
+        paths=frozenset(entry.path for entry in files),
+        readable=frozenset(e.path for e in files if e.status is FileStatus.OK),
+    )
+    for plugin, paths in by_plugin.items():
+        resolver = plugin.resolver(paths, dependencies, repository)
         for path in paths:
             for raw in parsed[path].imports:
                 _record(path, raw, resolver.resolve(path, raw), edges, external)
