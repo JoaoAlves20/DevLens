@@ -217,6 +217,12 @@ def main() -> None:
             "edges": data["graph"]["edges"][:1],
             "external": data["graph"]["external"][:1],
         },
+        # The file whose change reaches the most others (D-066).
+        "architecture": {
+            "files": sorted(
+                data["architecture"]["files"], key=lambda m: (-m["dependents"], m["path"])
+            )[:1],
+        },
     }
     sys.stdout.write(json.dumps(excerpt, indent=2, ensure_ascii=False) + "\n")
     for name in ("summary.png", "demo.gif"):

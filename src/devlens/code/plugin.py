@@ -39,6 +39,10 @@ class RawImport:
     #: Where a Ruby constant was written: the enclosing classes and modules, innermost first, as
     #: ``Module.nesting`` gives them (D-056). Empty elsewhere.
     nesting: tuple[str, ...] = ()
+    #: Needed only by the type checker, never at run time (D-064): Python imports under
+    #: ``if TYPE_CHECKING:``, TypeScript's ``import type`` / ``export type``, and every import of
+    #: a declaration file (``.d.ts``), which is never run.
+    type_only: bool = False
 
 
 @dataclass(frozen=True)

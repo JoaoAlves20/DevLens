@@ -102,3 +102,33 @@ def test_broken_source_still_parses() -> None:
 
     assert RawImport(module="ok", names=(), line=1) in imports
     assert "fine" in functions
+
+
+def test_imports_under_type_checking_are_type_only() -> None:
+    imports, _ = parse(
+        """\
+        from typing import TYPE_CHECKING
+        if TYPE_CHECKING:
+            from .app import App
+            if sys.version_info >= (3, 11):
+                import nested
+        elif other:
+            import elif_branch
+        else:
+            import else_branch
+        if typing.TYPE_CHECKING:
+            import qualified
+        if not TYPE_CHECKING:
+            import negated
+        """
+    )
+
+    assert {i.module: i.type_only for i in imports} == {
+        "typing": False,
+        ".app": True,
+        "nested": True,
+        "elif_branch": False,
+        "else_branch": False,
+        "qualified": True,
+        "negated": False,
+    }

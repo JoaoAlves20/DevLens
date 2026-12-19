@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "1.3"
+SCHEMA_VERSION = "1.4"
 
 #: Rule ids are grouped by area (D-032): ``structure.large-file``, ``architecture.cycle``.
 RULE_ID_PATTERN = r"^[a-z]+(\.[a-z0-9]+(-[a-z0-9]+)*)+$"
@@ -301,6 +301,9 @@ class ImportRef(_Model):
 
     module: str
     line: Annotated[int, Field(ge=1)]
+    #: Needed only by the type checker (schema 1.4, D-064): Python under ``if TYPE_CHECKING:``,
+    #: TypeScript's ``import type`` / ``export type``, any import of a ``.d.ts`` file.
+    type_only: bool = False
 
 
 class Edge(_Model):
@@ -345,10 +348,69 @@ class Graph(_Model):
     external: list[ExternalImport]
 
 
+class FileMetrics(_Model):
+    """Day 8: how one file of the import graph is coupled (D-065, D-066)."""
+
+    path: str
+    #: Files that import it (afferent coupling, Ca): its direct dependents.
+    fan_in: Annotated[int, Field(ge=0)]
+    #: Files it imports (efferent coupling, Ce).
+    fan_out: Annotated[int, Field(ge=0)]
+    #: ``Ce / (Ca + Ce)``, from 0 (stable: only depended upon) to 1 (unstable: only depends on
+    #: others); ``None`` for a file with no edge at all.
+    instability: Annotated[float, Field(ge=0, le=1)] | None
+    #: Functions listed in ``files[].functions`` (none for generated files, D-060).
+    functions: Annotated[int, Field(ge=0)]
+    #: Sum and maximum of the complexity of its functions (0 without functions).
+    complexity: Annotated[int, Field(ge=0)]
+    max_complexity: Annotated[int, Field(ge=0)]
+    #: Blast radius (D-066): every file that depends on it, directly or through other files.
+    dependents: Annotated[int, Field(ge=0)]
+    #: The longest chain of imports from one of those files to it (1 = direct dependents only,
+    #: 0 = none).
+    depth: Annotated[int, Field(ge=0)]
+
+
+class FolderMetrics(_Model):
+    """Day 8: the coupling of a folder with the rest of the repository, as Robert C. Martin
+    defines it for packages: imports between its own files do not count."""
+
+    path: str
+    #: Graph files below it.
+    files: Annotated[int, Field(ge=1)]
+    #: Files outside that import a file inside.
+    fan_in: Annotated[int, Field(ge=0)]
+    #: Files outside that a file inside imports.
+    fan_out: Annotated[int, Field(ge=0)]
+    instability: Annotated[float, Field(ge=0, le=1)] | None
+
+
+class Cycle(_Model):
+    """Files that import each other in a circle (D-063): a strongly connected component of the
+    graph without its type-only edges (D-064)."""
+
+    #: Every file of the component, sorted by path.
+    files: list[str]
+    #: The shortest circle among them, as evidence: each file imports the next, and the last
+    #: one imports the first.
+    shortest: list[str]
+
+
+class Architecture(_Model):
+    """Day 8: metrics computed from the import graph."""
+
+    #: One entry per graph node, sorted by path.
+    files: list[FileMetrics]
+    #: Every folder that holds graph files, sorted by path; the root is ``"."``.
+    folders: list[FolderMetrics]
+    #: Largest first, then by first file.
+    cycles: list[Cycle]
+
+
 class Report(_Model):
     """The full result of ``devlens analyze``."""
 
-    schema_version: Literal["1.3"] = "1.3"
+    schema_version: Literal["1.4"] = "1.4"
     tool: ToolInfo
     generated_at: datetime
     source: Source
@@ -364,4 +426,6 @@ class Report(_Model):
     stack: Stack | None = None
     #: Added in schema 1.3 (Day 5).
     graph: Graph | None = None
+    #: Added in schema 1.4 (Day 8).
+    architecture: Architecture | None = None
     findings: list[Finding] = Field(default_factory=list)

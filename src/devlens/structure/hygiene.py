@@ -126,6 +126,13 @@ def _tests(paths: Sequence[str]) -> list[str]:
     return folders or files
 
 
+def is_test_path(path: str) -> bool:
+    """A file inside a test folder (``tests/``, ``spec/``, ``__tests__/``...) or named as a
+    test (``test_x.py``, ``x_spec.rb``, ``x.test.ts``...)."""
+    parts = PurePosixPath(path).parts
+    return any(part in _TEST_DIRS for part in parts[:-1]) or bool(_TEST_FILE.search(parts[-1]))
+
+
 def _ci(paths: Sequence[str]) -> list[str]:
     return [
         p
