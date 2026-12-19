@@ -18,7 +18,7 @@ The scope of a Day can change: when it does, the change is a decision recorded i
 | 5 | Language plugin interface, tree-sitter, Python import graph, functions per file | v0.2.0 | [#7](https://github.com/JoaoAlves20/DevLens/issues/7) | Done |
 | 6 | JavaScript / TypeScript import graph | v0.2.0 | [#8](https://github.com/JoaoAlves20/DevLens/issues/8) | Done |
 | 7 | Ruby and Rails: `require` + Zeitwerk constant inference | v0.2.0 | [#9](https://github.com/JoaoAlves20/DevLens/issues/9) | Done |
-| 8 | Architecture metrics (cycles, god modules, instability, complexity) and blast radius | v0.2.0 | [#10](https://github.com/JoaoAlves20/DevLens/issues/10) | Planned |
+| 8 | Architecture metrics (cycles, god modules, instability, complexity) and blast radius | v0.2.0 | [#10](https://github.com/JoaoAlves20/DevLens/issues/10) | Done |
 | 9 | Layer rules, Rails rules, Mermaid / Graphviz diagrams · **release v0.2.0** | v0.2.0 | [#11](https://github.com/JoaoAlves20/DevLens/issues/11) | Planned |
 | 10 | Duplication, including clones with renamed identifiers | v0.3.0 | [#12](https://github.com/JoaoAlves20/DevLens/issues/12) | Planned |
 | 11 | Dependencies: vulnerabilities (OSV.dev), outdated packages, licenses | v0.3.0 | [#13](https://github.com/JoaoAlves20/DevLens/issues/13) | Planned |

@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from devlens import __version__
+from devlens.architecture import analyze_architecture
 from devlens.code import analyze_code
 from devlens.ingest import git
 from devlens.ingest.source import LocalSource, RemoteSource, parse_source
@@ -74,6 +75,8 @@ def _analyze_dir(root: Path, source: Source, limits: Limits, say: Progress) -> R
     stack, stack_findings = analyze_stack(root, files)
     say("Parsing code")
     files, graph = analyze_code(root, files, stack.dependencies)
+    say("Measuring architecture")
+    architecture, architecture_findings = analyze_architecture(files, graph)
     return Report(
         tool=ToolInfo(version=__version__),
         generated_at=datetime.now(UTC).replace(microsecond=0),
@@ -89,7 +92,8 @@ def _analyze_dir(root: Path, source: Source, limits: Limits, say: Progress) -> R
         structure=structure,
         stack=stack,
         graph=graph,
-        findings=findings + stack_findings,
+        architecture=architecture,
+        findings=findings + stack_findings + architecture_findings,
     )
 
 

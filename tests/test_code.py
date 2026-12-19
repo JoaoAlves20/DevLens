@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from devlens.code import analyze_code, build_graph, most_imported
+from devlens.code import analyze_code, build_graph
 from devlens.code.plugin import RawImport, Resolution
 from devlens.code.python import PythonResolver
 from devlens.report import (
@@ -183,7 +183,6 @@ def test_analyze_code_builds_the_graph(tmp_path: Path) -> None:
     assert functions["big.py"] is None
     assert functions["README.md"] is None
 
-    assert most_imported(graph, 5) == [("pkg/core.py", 2)]
     digraph = build_graph(graph)
     assert digraph.number_of_nodes() == 4
     assert digraph.edges["pkg/cli.py", "pkg/core.py"]["imports"] == 2

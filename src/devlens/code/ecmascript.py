@@ -27,7 +27,7 @@ import json
 import posixpath
 import re
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache
 from typing import Any
 
@@ -105,14 +105,20 @@ class EcmaScriptPlugin:
         grammar, query = _grammar(kind)
         tree = Parser(grammar).parse(source)
         captures = QueryCursor(query).captures(tree.root_node)
+        declaration = path.lower().endswith(_DECLARATION_SUFFIXES)
         imports = [
-            RawImport(module=module, names=(), line=node.start_point[0] + 1)
+            RawImport(
+                module=module,
+                names=(),
+                line=node.start_point[0] + 1,
+                type_only=declaration or _type_only_statement(node),
+            )
             for node in captures.get("source", [])
             if (module := _literal(node)) is not None
         ]
-        imports += _calls(captures)
+        imports += (replace(i, type_only=True) if declaration else i for i in _calls(captures))
         imports.sort(key=lambda i: (i.line, i.module))
-        if path.lower().endswith(_DECLARATION_SUFFIXES):
+        if declaration:
             return ParsedFile(imports=imports)
         language = languages.by_name("JavaScript" if kind == "javascript" else "TypeScript")
         functions = _functions(source, language, captures)
@@ -141,6 +147,16 @@ def _literal(node: Node) -> str | None:
     ):
         return "".join(_text(c) for c in node.named_children)
     return None
+
+
+def _type_only_statement(source: Node) -> bool:
+    """``import type ... from``, ``export type ... from`` and ``import type x = require()``
+    (D-064). ``import { type A } from`` is not: with ``verbatimModuleSyntax`` it still loads the
+    module."""
+    statement = source.parent
+    while statement is not None and statement.type not in ("import_statement", "export_statement"):
+        statement = statement.parent
+    return statement is not None and any(c.type == "type" for c in statement.children)
 
 
 def _calls(captures: dict[str, list[Node]]) -> Iterator[RawImport]:

@@ -1,7 +1,67 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.3.json",
+  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.4.json",
   "$defs": {
+    "Architecture": {
+      "additionalProperties": false,
+      "description": "Day 8: metrics computed from the import graph.",
+      "properties": {
+        "files": {
+          "items": {
+            "$ref": "#/$defs/FileMetrics"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "folders": {
+          "items": {
+            "$ref": "#/$defs/FolderMetrics"
+          },
+          "title": "Folders",
+          "type": "array"
+        },
+        "cycles": {
+          "items": {
+            "$ref": "#/$defs/Cycle"
+          },
+          "title": "Cycles",
+          "type": "array"
+        }
+      },
+      "required": [
+        "files",
+        "folders",
+        "cycles"
+      ],
+      "title": "Architecture",
+      "type": "object"
+    },
+    "Cycle": {
+      "additionalProperties": false,
+      "description": "Files that import each other in a circle (D-063): a strongly connected component of the\ngraph without its type-only edges (D-064).",
+      "properties": {
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "shortest": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Shortest",
+          "type": "array"
+        }
+      },
+      "required": [
+        "files",
+        "shortest"
+      ],
+      "title": "Cycle",
+      "type": "object"
+    },
     "Dependency": {
       "additionalProperties": false,
       "description": "A package declared in a manifest (D-043). Nothing is resolved or installed.",
@@ -234,6 +294,77 @@
       "title": "FileEntry",
       "type": "object"
     },
+    "FileMetrics": {
+      "additionalProperties": false,
+      "description": "Day 8: how one file of the import graph is coupled (D-065, D-066).",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "fan_in": {
+          "minimum": 0,
+          "title": "Fan In",
+          "type": "integer"
+        },
+        "fan_out": {
+          "minimum": 0,
+          "title": "Fan Out",
+          "type": "integer"
+        },
+        "instability": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Instability"
+        },
+        "functions": {
+          "minimum": 0,
+          "title": "Functions",
+          "type": "integer"
+        },
+        "complexity": {
+          "minimum": 0,
+          "title": "Complexity",
+          "type": "integer"
+        },
+        "max_complexity": {
+          "minimum": 0,
+          "title": "Max Complexity",
+          "type": "integer"
+        },
+        "dependents": {
+          "minimum": 0,
+          "title": "Dependents",
+          "type": "integer"
+        },
+        "depth": {
+          "minimum": 0,
+          "title": "Depth",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "fan_in",
+        "fan_out",
+        "instability",
+        "functions",
+        "complexity",
+        "max_complexity",
+        "dependents",
+        "depth"
+      ],
+      "title": "FileMetrics",
+      "type": "object"
+    },
     "FileOrigin": {
       "description": "Who wrote a file (D-037). Only ``authored`` files count in the line totals.",
       "enum": [
@@ -289,6 +420,53 @@
         "message"
       ],
       "title": "Finding",
+      "type": "object"
+    },
+    "FolderMetrics": {
+      "additionalProperties": false,
+      "description": "Day 8: the coupling of a folder with the rest of the repository, as Robert C. Martin\ndefines it for packages: imports between its own files do not count.",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "files": {
+          "minimum": 1,
+          "title": "Files",
+          "type": "integer"
+        },
+        "fan_in": {
+          "minimum": 0,
+          "title": "Fan In",
+          "type": "integer"
+        },
+        "fan_out": {
+          "minimum": 0,
+          "title": "Fan Out",
+          "type": "integer"
+        },
+        "instability": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Instability"
+        }
+      },
+      "required": [
+        "path",
+        "files",
+        "fan_in",
+        "fan_out",
+        "instability"
+      ],
+      "title": "FolderMetrics",
       "type": "object"
     },
     "Function": {
@@ -431,6 +609,11 @@
           "minimum": 1,
           "title": "Line",
           "type": "integer"
+        },
+        "type_only": {
+          "default": false,
+          "title": "Type Only",
+          "type": "boolean"
         }
       },
       "required": [
@@ -890,8 +1073,8 @@
   "description": "The full result of ``devlens analyze``.",
   "properties": {
     "schema_version": {
-      "const": "1.3",
-      "default": "1.3",
+      "const": "1.4",
+      "default": "1.4",
       "title": "Schema Version",
       "type": "string"
     },
@@ -952,6 +1135,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/Graph"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "architecture": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Architecture"
         },
         {
           "type": "null"

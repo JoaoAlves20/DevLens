@@ -37,8 +37,22 @@ project uses [Semantic Versioning](https://semver.org/).
   `Metrics/CyclomaticComplexity` (D-058).
 - Gem dependencies declared in `.gemspec` files (`add_dependency`,
   `add_development_dependency`) are read like those of the `Gemfile` (D-061).
+- Architecture metrics (Day 8): the new `architecture` section of the report (schema 1.4) gives
+  every file and folder its fan-in, fan-out and instability, every file its complexity (sum and
+  maximum of its functions) and its blast radius: how many files depend on it, directly or
+  not, and how far away the farthest one is (D-065, D-066).
+- Circular dependencies: one `architecture.cycle` finding per group of files that import each
+  other, with the shortest circle as evidence (D-063).
+- Type-only imports (`if TYPE_CHECKING:`, `import type`, `export type`, imports of `.d.ts`
+  files) are marked `type_only` in the graph and left out of the cycles (D-064).
+- Findings `architecture.god-module`, for files that many files import and that import many
+  (test files and barrels excluded) (D-067), and `code.complex-function`, for functions with a
+  complexity above 20 (D-068).
+- The terminal summary shows the cycles and the files with the widest blast radius.
 
 ### Changed
+- The terminal summary's "Most imported files" table is replaced by "Widest blast radius",
+  which still shows how many files import each one.
 - The README, in English and Portuguese, describes what DevLens does today, with a recorded
   run, the whole terminal summary and an excerpt of the JSON report; the PyPI page shows both
   languages (D-062).

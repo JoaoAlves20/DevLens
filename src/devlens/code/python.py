@@ -88,7 +88,12 @@ def _plain_imports(node: Node) -> Iterator[RawImport]:
     """``import a.b, c as d`` -> ``a.b`` and ``c``."""
     for child in node.children_by_field_name("name"):
         target = child.child_by_field_name("name") if child.type == "aliased_import" else child
-        yield RawImport(module=_text(target), names=(), line=node.start_point[0] + 1)
+        yield RawImport(
+            module=_text(target),
+            names=(),
+            line=node.start_point[0] + 1,
+            type_only=_under_type_checking(node),
+        )
 
 
 def _from_import(node: Node) -> RawImport:
@@ -104,7 +109,29 @@ def _from_import(node: Node) -> RawImport:
         names.append(_text(target))
     if any(child.type == "wildcard_import" for child in node.children):
         names.append("*")
-    return RawImport(module=written, names=tuple(names), line=node.start_point[0] + 1)
+    return RawImport(
+        module=written,
+        names=tuple(names),
+        line=node.start_point[0] + 1,
+        type_only=_under_type_checking(node),
+    )
+
+
+def _under_type_checking(node: Node) -> bool:
+    """Whether ``node`` only runs for the type checker (D-064): it is in the body of an
+    ``if TYPE_CHECKING:`` (or ``if typing.TYPE_CHECKING:``), not in its ``elif`` / ``else``."""
+    child, parent = node, node.parent
+    while parent is not None:
+        if parent.type == "if_statement" and child == parent.child_by_field_name("consequence"):
+            condition = parent.child_by_field_name("condition")
+            if (
+                condition is not None
+                and condition.type in ("identifier", "attribute")
+                and _text(condition).rsplit(".", 1)[-1] == "TYPE_CHECKING"
+            ):
+                return True
+        child, parent = parent, parent.parent
+    return False
 
 
 def _functions(source: bytes, captures: dict[str, list[Node]]) -> list[Function]:

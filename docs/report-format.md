@@ -6,9 +6,10 @@ all read this same structure.
 
 - Models: [`src/devlens/report.py`](../src/devlens/report.py)
 - JSON Schema: [`schema/report.schema.json`](../schema/report.schema.json)
-- Current `schema_version`: **1.3** (1.1 added `structure` and the `language`, `origin`
+- Current `schema_version`: **1.4** (1.1 added `structure` and the `language`, `origin`
   and `lines` of each file; 1.2 added `stack`; 1.3 added `graph`, the `functions` of each
-  file and the `gitignored` skip reason)
+  file and the `gitignored` skip reason; 1.4 added `architecture` and the `type_only` flag of
+  each import)
 
 ## Versioning
 
@@ -34,6 +35,7 @@ Consumers should check `schema_version` and accept any `1.x` version.
 | `structure` | Languages, lines of code, folders, largest files and project hygiene (see below) |
 | `stack` | Declared dependencies and detected technologies (see below) |
 | `graph` | Who imports whom: files, edges and external imports (see below) |
+| `architecture` | Coupling, instability, complexity and blast radius of every file and folder, and the cycles (see below) |
 | `findings` | Problems and observations (see below) |
 
 Paths are always relative to the repository root and use `/`, on every operating system.
@@ -221,6 +223,7 @@ OSV.dev. Manifests inside vendored folders are ignored.
 |---|---|
 | `nodes` | Every parsed file, sorted by path: `ok` files of a supported language that are not vendored |
 | `edges` | `source` imports `target`, both files of the repository; `imports` lists the statements, as written, sorted by line. Sorted by source, then target |
+| `edges[].imports[].type_only` | `true` when the statement is only needed by the type checker (D-064): Python imports under `if TYPE_CHECKING:`, TypeScript `import type` / `export type`, any import written in a `.d.ts` file. `import { type A } from` is not: with `verbatimModuleSyntax` it still loads the module |
 | `external` | Imports that are not files of the repository, one per file and module, sorted by path and line |
 
 Supported languages: **Python**, **JavaScript / TypeScript** and **Ruby**.
@@ -289,6 +292,38 @@ metaprogramming (`constantize`) cannot be: such references are `unresolved`, nev
 | `third_party` | A gem of a `Gemfile` or `.gemspec` (`package`), by name: `rack-attack` is `rack/attack` and `Rack::Attack`, `factory_bot_rails` is `FactoryBot`; `rails` also provides `ActiveRecord`, `ActionController`, `Rack`... |
 | `unresolved` | Anything else: a gem declared in no `Gemfile` or `.gemspec` (a dependency of a dependency), an inherited constant, a typo |
 
+## Architecture
+
+Metrics computed from `graph` (Day 8). Every edge counts, type-only ones included, except for
+the cycles. Excerpt of `lobsters/lobsters`:
+
+```json
+{
+  "files": [
+    { "path": "app/models/story.rb", "fan_in": 56, "fan_out": 27, "instability": 0.325,
+      "functions": 77, "complexity": 326, "max_complexity": 17, "dependents": 340, "depth": 5 }
+  ],
+  "folders": [
+    { "path": "app/models", "files": 53, "fan_in": 195, "fan_out": 22, "instability": 0.101 }
+  ],
+  "cycles": [
+    { "files": ["app/controllers/application_controller.rb", "app/controllers/avatars_controller.rb", "..."],
+      "shortest": ["app/controllers/application_controller.rb", "app/helpers/application_helper.rb"] }
+  ]
+}
+```
+
+| Field | Description |
+|---|---|
+| `files` | One entry per graph node, sorted by path |
+| `files[].fan_in` / `fan_out` | Files that import it (afferent coupling, Ca) / files it imports (efferent coupling, Ce) |
+| `files[].instability` | `Ce / (Ca + Ce)`, rounded to three decimals: 0 is stable (only depended upon), 1 unstable (only depends on others); `null` for a file with no edge |
+| `files[].functions`, `complexity`, `max_complexity` | Number of functions of the file (`files[].functions`), the sum and the maximum of their complexity; 0 for a file without functions |
+| `files[].dependents` | **Blast radius** (D-066): every file that depends on it, directly or through other files. The list itself can be computed from `graph` |
+| `files[].depth` | How many imports away the farthest of those files is: 1 when only direct dependents, 0 when none |
+| `folders` | Every folder holding graph files, sorted by path (the root is `"."`), with `files` below it and the same `fan_in`, `fan_out` and `instability` counting only the files outside the folder (Robert C. Martin's package metrics) |
+| `cycles` | Files that import each other in a circle (D-063): one entry per strongly connected component of the graph without its type-only edges, largest first. `files` lists them all, sorted; `shortest` is the shortest circle among them, each file importing the next and the last one the first |
+
 ## Findings
 
 ```json
@@ -315,3 +350,6 @@ metaprogramming (`constantize`) cannot be: such references are `unresolved`, nev
 | `structure.missing-lockfile` | `low` | A package manifest has no lockfile; `location` is the manifest |
 | `structure.missing-docs`, `-changelog`, `-contributing` | `info` | The hygiene item is missing |
 | `stack.invalid-manifest` | `low` | A manifest is not valid JSON / TOML; `location` is the manifest |
+| `architecture.cycle` | `medium`, `high` from 10 files | A cycle of `architecture.cycles` (D-063); `location` is the first import of its shortest circle |
+| `architecture.god-module` | `medium` | A file imported by at least 10 files and importing at least 10 (D-067). Test files, and imports coming from them, do not count; nor do barrels (`__init__.py`, `index.*`) without functions of their own |
+| `code.complex-function` | `medium` above 20, `high` above 40 | A function's cyclomatic complexity (D-068); `location` is the function |

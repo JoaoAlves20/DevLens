@@ -66,6 +66,37 @@ def test_typescript_only_forms() -> None:
     ) == [(1, "./types"), (2, "./z"), (3, "./u")]
 
 
+def test_type_only_imports() -> None:
+    imports, _ = parse(
+        """\
+        import type { T } from './types';
+        export type { U } from './u';
+        import type Z = require('./z');
+        import { type A, B } from './mixed';
+        import { type C } from './inline';
+        import V from './value';
+        const r = require('./r');
+        """
+    )
+
+    assert {i.module: i.type_only for i in imports} == {
+        "./types": True,
+        "./u": True,
+        "./z": True,
+        "./mixed": False,
+        # verbatimModuleSyntax keeps this import at run time.
+        "./inline": False,
+        "./value": False,
+        "./r": False,
+    }
+
+
+def test_imports_of_declaration_files_are_type_only() -> None:
+    imports, _ = parse("import { A } from './a';\nconst b = require('./b');\n", "x.d.ts")
+
+    assert [(i.module, i.type_only) for i in imports] == [("./a", True), ("./b", True)]
+
+
 def test_jsx_in_javascript_and_tsx() -> None:
     source = "import A from './A';\nexport const B = () => <A x={1} />;\n"
     for path in ("x.jsx", "x.js", "x.tsx"):

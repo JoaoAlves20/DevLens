@@ -198,6 +198,8 @@ def test_analyze_summary_shows_code(sample_project: Path) -> None:
     assert "src/pkg/util.py" in out
     assert "pick" in out
     assert "1 gitignored" in out
+    assert re.search(r"Cycles +none", out)
+    assert "Widest blast radius" in out
 
 
 @requires_git
@@ -226,3 +228,15 @@ def test_json_on_stdout_is_utf8(sample_project: Path) -> None:
 
     assert result.exit_code == 0, result.output
     assert "area_π" in result.stdout_bytes.decode("utf-8")
+
+
+def test_analyze_summary_shows_cycles(tmp_path: Path) -> None:
+    for name, other in (("a", "b"), ("b", "a")):
+        (tmp_path / f"{name}.py").write_text(f"import {other}\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["analyze", str(tmp_path)])
+
+    out = plain(result.stdout)
+    assert result.exit_code == 0, result.output
+    assert re.search(r"Cycles +1 \(2 files\)", out)
+    assert "architecture.cycle" in out

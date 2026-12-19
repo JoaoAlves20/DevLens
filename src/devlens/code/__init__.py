@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from devlens.code.ecmascript import EcmaScriptPlugin
-from devlens.code.graph import build_graph, most_imported
+from devlens.code.graph import build_graph
 from devlens.code.plugin import LanguagePlugin, ParsedFile, RawImport, Repository, Resolution
 from devlens.code.python import PythonPlugin
 from devlens.code.ruby import RubyPlugin
@@ -93,7 +93,9 @@ def _record(
 ) -> None:
     for target in resolution.targets:
         if target != path:
-            edges[(path, target)].append(ImportRef(module=raw.module, line=raw.line))
+            edges[(path, target)].append(
+                ImportRef(module=raw.module, line=raw.line, type_only=raw.type_only)
+            )
     if resolution.kind is not None and (path, raw.module) not in external:
         external[(path, raw.module)] = ExternalImport(
             path=path,
@@ -104,4 +106,4 @@ def _record(
         )
 
 
-__all__ = ["PLUGINS", "analyze_code", "build_graph", "most_imported"]
+__all__ = ["PLUGINS", "analyze_code", "build_graph"]

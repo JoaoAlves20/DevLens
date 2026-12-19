@@ -13,7 +13,8 @@
 
 DevLens takes a Git repository (a public URL or a local folder) and produces a technical
 report about it: how it is structured, what it is built with, how its files depend on each
-other, which functions are the most complex, and what to look at first.
+other, where they form cycles, which files a change would ripple through, which functions are
+the most complex, and what to look at first.
 
 **It is not a chatbot that reads code.** Everything comes from deterministic analysis
 (parsing, dependency graphs and metrics), points to the exact file and line, and the same
@@ -30,7 +31,8 @@ input always gives the same report. Nothing from the analyzed repository is ever
 | **Stack** | Dependencies declared in `pyproject.toml`, `requirements*.txt`, `Pipfile`, `package.json`, `Gemfile`, `*.gemspec`, `go.mod`, `Cargo.toml` and `composer.json`; frameworks, databases, test and quality tools, package managers, CI and containers, with the evidence for each |
 | **Import graph** | Which file imports which, for **Python**, **JavaScript / TypeScript** and **Ruby / Rails**, plus every external import classified as standard library, third-party (a declared dependency) or unresolved |
 | **Functions** | Every function and method per file, with its lines, lines of code and cyclomatic complexity |
-| **Findings** | Large files, missing hygiene items and lockfiles, manifests that cannot be read, each with a severity and a location |
+| **Architecture** | Circular dependencies with their shortest circle, fan-in / fan-out and instability of every file and folder, and the **blast radius** of every file: how many files depend on it, directly or not, and how far away |
+| **Findings** | Cycles, god modules, overly complex functions, large files, missing hygiene items and lockfiles, manifests that cannot be read, each with a severity and a location |
 
 The terminal shows a summary; `--format json` gives the full report, described in
 [docs/report-format.md](https://github.com/JoaoAlves20/DevLens/blob/main/docs/report-format.md) and validated by a
@@ -66,8 +68,8 @@ devlens --version
 The package is called `devlens-analyzer` on PyPI because `devlens` was already taken
 ([D-041](https://github.com/JoaoAlves20/DevLens/blob/main/DECISIONS.md)); the command is `devlens`.
 
-> **Version note:** the release on PyPI is 0.1.0 (structure and stack). The import graph and
-> the functions arrive on PyPI with 0.2.0; to use them now, install from GitHub:
+> **Version note:** the release on PyPI is 0.1.0 (structure and stack). The import graph, the
+> functions and the architecture metrics arrive on PyPI with 0.2.0; to use them now, install from GitHub:
 > `pipx install git+https://github.com/JoaoAlves20/DevLens`.
 
 ## Usage
@@ -133,8 +135,8 @@ An excerpt of the JSON report of the same repository:
         "source": "Rakefile",
         "target": "config/application.rb",
         "imports": [
-          { "module": "config/application", "line": 4 },
-          { "module": "Lobsters::Application", "line": 6 }
+          { "module": "config/application", "line": 4, "type_only": false },
+          { "module": "Lobsters::Application", "line": 6, "type_only": false }
         ]
       }
     ],
@@ -147,6 +149,21 @@ An excerpt of the JSON report of the same repository:
         "package": "active_record_doctor"
       }
     ]
+  },
+  "architecture": {
+    "files": [
+      {
+        "path": "app/models/application_record.rb",
+        "fan_in": 41,
+        "fan_out": 0,
+        "instability": 0.0,
+        "functions": 0,
+        "complexity": 0,
+        "max_complexity": 0,
+        "dependents": 354,
+        "depth": 4
+      }
+    ]
   }
 }
 ```
@@ -155,7 +172,7 @@ An excerpt of the JSON report of the same repository:
 
 | Area | What DevLens will report |
 |---|---|
-| **Architecture** | Circular dependencies, god modules, instability, layer-rule violations, blast radius (what breaks if a file changes) |
+| **Layers** | Rules for which folders may import which (`devlens.toml`), and their violations |
 | **Rails** | Fat controllers and models, end-of-life Rails versions |
 | **History** | Churn, ownership and hotspots (files that change often and are complex), from Git history |
 | **Duplication** | Copy-pasted code, including clones with renamed identifiers |
@@ -204,7 +221,7 @@ one [milestone](https://github.com/JoaoAlves20/DevLens/milestones) per version.
 | Phase | Milestone | Content |
 |---|---|---|
 | 1. Engine and CLI | v0.1.0 ✅ | Safe ingestion, report contract, structure and technology detection |
-| | v0.2.0 | Import graphs (Python, JS/TS, Ruby/Zeitwerk) ✅, functions per file ✅, architecture metrics, blast radius, layer rules, diagrams |
+| | v0.2.0 | Import graphs (Python, JS/TS, Ruby/Zeitwerk) ✅, functions per file ✅, architecture metrics ✅, blast radius ✅, layer rules, diagrams |
 | | v0.3.0 | Duplication, dependencies and vulnerabilities, churn / ownership / hotspots, health score, reports |
 | 2. Local web UI | v0.4.0 | `devlens serve`, HUD dashboard, interactive graph, treemap, matrix, findings explorer |
 | 3. Launch | v1.0.0 | GitHub Action, static demo |
@@ -228,7 +245,8 @@ one [milestone](https://github.com/JoaoAlves20/DevLens/milestones) per version.
 
 O DevLens recebe um repositório Git (uma URL pública ou uma pasta local) e gera um relatório
 técnico sobre ele: como está estruturado, com o que foi construído, como os arquivos dependem
-uns dos outros, quais funções são as mais complexas e o que olhar primeiro.
+uns dos outros, onde formam ciclos, até onde a mudança de um arquivo se propaga, quais funções
+são as mais complexas e o que olhar primeiro.
 
 **Não é um chatbot que lê código.** Tudo vem de análise determinística (parsing, grafos de
 dependência e métricas), aponta o arquivo e a linha exatos, e a mesma entrada sempre gera o
@@ -245,7 +263,8 @@ mesmo relatório. Nada do repositório analisado é executado.
 | **Stack** | Dependências declaradas em `pyproject.toml`, `requirements*.txt`, `Pipfile`, `package.json`, `Gemfile`, `*.gemspec`, `go.mod`, `Cargo.toml` e `composer.json`; frameworks, bancos de dados, ferramentas de teste e qualidade, gerenciadores de pacotes, CI e containers, com a evidência de cada um |
 | **Grafo de imports** | Qual arquivo importa qual, em **Python**, **JavaScript / TypeScript** e **Ruby / Rails**, e cada import externo classificado como biblioteca padrão, terceiros (uma dependência declarada) ou não resolvido |
 | **Funções** | Cada função e método por arquivo, com as linhas, as linhas de código e a complexidade ciclomática |
-| **Achados** | Arquivos grandes, itens de higiene e lockfiles ausentes, manifestos que não podem ser lidos, cada um com severidade e localização |
+| **Arquitetura** | Dependências circulares com o menor ciclo, fan-in / fan-out e instabilidade de cada arquivo e pasta, e o **raio de impacto** de cada arquivo: quantos arquivos dependem dele, direta ou indiretamente, e a que distância |
+| **Achados** | Ciclos, "god modules", funções complexas demais, arquivos grandes, itens de higiene e lockfiles ausentes, manifestos que não podem ser lidos, cada um com severidade e localização |
 
 O terminal mostra um resumo; `--format json` gera o relatório completo, descrito em
 [docs/report-format.md](https://github.com/JoaoAlves20/DevLens/blob/main/docs/report-format.md) (em inglês) e validado por um
@@ -282,8 +301,8 @@ devlens --version
 O pacote se chama `devlens-analyzer` no PyPI porque `devlens` já estava em uso
 ([D-041](https://github.com/JoaoAlves20/DevLens/blob/main/DECISIONS.md)); o comando é `devlens`.
 
-> **Sobre as versões:** a versão no PyPI é a 0.1.0 (estrutura e stack). O grafo de imports e
-> as funções chegam ao PyPI na 0.2.0; para usar agora, instale pelo GitHub:
+> **Sobre as versões:** a versão no PyPI é a 0.1.0 (estrutura e stack). O grafo de imports, as
+> funções e as métricas de arquitetura chegam ao PyPI na 0.2.0; para usar agora, instale pelo GitHub:
 > `pipx install git+https://github.com/JoaoAlves20/DevLens`.
 
 ## Como usar
@@ -349,8 +368,8 @@ Um trecho do relatório JSON do mesmo repositório:
         "source": "Rakefile",
         "target": "config/application.rb",
         "imports": [
-          { "module": "config/application", "line": 4 },
-          { "module": "Lobsters::Application", "line": 6 }
+          { "module": "config/application", "line": 4, "type_only": false },
+          { "module": "Lobsters::Application", "line": 6, "type_only": false }
         ]
       }
     ],
@@ -363,6 +382,21 @@ Um trecho do relatório JSON do mesmo repositório:
         "package": "active_record_doctor"
       }
     ]
+  },
+  "architecture": {
+    "files": [
+      {
+        "path": "app/models/application_record.rb",
+        "fan_in": 41,
+        "fan_out": 0,
+        "instability": 0.0,
+        "functions": 0,
+        "complexity": 0,
+        "max_complexity": 0,
+        "dependents": 354,
+        "depth": 4
+      }
+    ]
   }
 }
 ```
@@ -371,7 +405,7 @@ Um trecho do relatório JSON do mesmo repositório:
 
 | Área | O que o DevLens vai reportar |
 |---|---|
-| **Arquitetura** | Dependências circulares, "god modules", instabilidade, violações de regras de camadas, raio de impacto (o que quebra se um arquivo mudar) |
+| **Camadas** | Regras de quais pastas podem importar quais (`devlens.toml`) e as suas violações |
 | **Rails** | Controllers e models inchados, versões do Rails sem suporte |
 | **Histórico** | Churn, autoria e hotspots (arquivos que mudam muito e são complexos), a partir do histórico do Git |
 | **Duplicação** | Código copiado e colado, inclusive clones com identificadores renomeados |
@@ -420,7 +454,7 @@ O escopo de cada sessão está no [ROADMAP.md](https://github.com/JoaoAlves20/De
 | Fase | Milestone | Conteúdo |
 |---|---|---|
 | 1. Motor e CLI | v0.1.0 ✅ | Ingestão segura, contrato do relatório, estrutura e detecção de tecnologias |
-| | v0.2.0 | Grafos de imports (Python, JS/TS, Ruby/Zeitwerk) ✅, funções por arquivo ✅, métricas de arquitetura, raio de impacto, regras de camadas, diagramas |
+| | v0.2.0 | Grafos de imports (Python, JS/TS, Ruby/Zeitwerk) ✅, funções por arquivo ✅, métricas de arquitetura ✅, raio de impacto ✅, regras de camadas, diagramas |
 | | v0.3.0 | Duplicação, dependências e vulnerabilidades, churn / autoria / hotspots, nota de saúde, relatórios |
 | 2. Interface web local | v0.4.0 | `devlens serve`, painel HUD, grafo interativo, treemap, matriz, explorador de achados |
 | 3. Lançamento | v1.0.0 | GitHub Action, demo estática |

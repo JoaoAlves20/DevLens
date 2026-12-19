@@ -19,9 +19,9 @@ from rich.tree import Tree
 
 from devlens import __version__
 from devlens.analyze import DEFAULT_LIMITS, MB, analyze
-from devlens.code import most_imported
 from devlens.errors import DevLensError
 from devlens.report import (
+    Architecture,
     DirectoryStats,
     FileEntry,
     FileStatus,
@@ -204,7 +204,7 @@ def _print_summary(report: Report) -> None:
     if report.structure:
         _print_structure(report.structure)
     if report.graph and report.graph.nodes:
-        _print_code(report.graph, report.files)
+        _print_code(report.graph, report.files, report.architecture)
     _print_findings(report)
     console.print("\n[dim]Use --format json for the full report.[/dim]")
 
@@ -350,8 +350,8 @@ def _tree(directories: list[DirectoryStats]) -> Tree:
     return tree
 
 
-def _print_code(graph: Graph, files: list[FileEntry]) -> None:
-    """Day 5: the import graph and the most complex functions."""
+def _print_code(graph: Graph, files: list[FileEntry], architecture: Architecture | None) -> None:
+    """Days 5 - 8: the import graph, cycles, blast radius and the most complex functions."""
     kinds = Counter(e.kind for e in graph.external)
     functions = [
         (fn.complexity, path, fn.name, fn.line)
@@ -377,18 +377,24 @@ def _print_code(graph: Graph, files: list[FileEntry]) -> None:
     )
     if external:
         grid.add_row("External imports", external)
+    if architecture is not None:
+        cycles = architecture.cycles
+        grid.add_row(
+            "Cycles",
+            (
+                f"[yellow]{len(cycles):,}[/yellow] ("
+                + ", ".join(_plural(len(c.files), "file") for c in cycles[:3])
+                + (", ..." if len(cycles) > 3 else "")
+                + ")"
+            )
+            if cycles
+            else "none",
+        )
     console.print()
     console.print(Group("[bold]Code[/bold]", grid))
 
-    imported = most_imported(graph, TOP_FILES)
-    if imported:
-        table = Table(title="Most imported files", title_justify="left", title_style="bold")
-        table.add_column("File")
-        table.add_column("Imported by", justify="right")
-        for path, count in imported:
-            table.add_row(path, _plural(count, "file"))
-        console.print()
-        console.print(table)
+    if architecture is not None:
+        _print_blast_radius(architecture)
 
     complex_functions = sorted(functions, key=lambda f: (-f[0], f[1], f[3]))[:TOP_FILES]
     if complex_functions:
@@ -400,6 +406,27 @@ def _print_code(graph: Graph, files: list[FileEntry]) -> None:
             table.add_row(name, f"{path}:{line}", str(complexity))
         console.print()
         console.print(table)
+
+
+def _print_blast_radius(architecture: Architecture) -> None:
+    """Day 8 (D-066): the files whose change reaches the most other files."""
+    ranked = sorted(
+        (m for m in architecture.files if m.dependents),
+        key=lambda m: (-m.dependents, -m.fan_in, m.path),
+    )[:TOP_FILES]
+    if not ranked:
+        return
+    table = Table(title="Widest blast radius", title_justify="left", title_style="bold")
+    table.add_column("File")
+    table.add_column("Imported by", justify="right")
+    table.add_column("Reaches", justify="right")
+    table.add_column("Depth", justify="right")
+    for m in ranked:
+        table.add_row(
+            m.path, _plural(m.fan_in, "file"), _plural(m.dependents, "file"), str(m.depth)
+        )
+    console.print()
+    console.print(table)
 
 
 def _print_findings(report: Report) -> None:
@@ -443,4 +470,5 @@ def info() -> None:
     console.print("  structure: languages, lines of code, folders, largest files, hygiene")
     console.print("  stack: declared dependencies, frameworks, tools, CI and containers")
     console.print("  code: import graph, functions and complexity (Python, JS/TS, Ruby)")
-    console.print("Next: architecture metrics.")
+    console.print("  architecture: cycles, coupling, instability, god modules, blast radius")
+    console.print("Next: layer rules, Rails rules and diagrams.")
