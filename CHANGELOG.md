@@ -6,6 +6,10 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
+Import graphs, functions, architecture metrics, layer and Rails rules, and diagrams.
+
 ### Added
 - Code analysis (Day 5): a language plugin interface (D-046) and the Python plugin, built on
   tree-sitter (D-045).
@@ -49,6 +53,24 @@ project uses [Semantic Versioning](https://semver.org/).
   (test files and barrels excluded) (D-067), and `code.complex-function`, for functions with a
   complexity above 20 (D-068).
 - The terminal summary shows the cycles and the files with the widest blast radius.
+- Configuration (Day 9): a `devlens.toml` at the root of the analyzed repository, or a file
+  given with `--config`, sets the architecture layers, the thresholds of every rule and the
+  ingestion limits; command-line options win (D-071). The repository's own file can only
+  lower the limits (D-077); an invalid one is a `config.invalid` finding. Described in
+  `docs/configuration.md`.
+- Layer rules: layers listed top first, and an `architecture.layer-violation` finding for
+  every import into a layer above (D-069). A Rails application without layers gets a minimal
+  rule: models must not depend on controllers, helpers or views (D-070).
+- Rails rules: `rails.eol-version` for Rails versions past their support (D-072),
+  `rails.fat-controller` and `rails.fat-model` (D-073), and `rails.complex-action` for
+  controller methods with too much logic (D-074).
+- `devlens diagram`: the architecture as a Mermaid or Graphviz diagram of folders, with the
+  imports between them, the cycles, the layers and their violations, from a repository or a
+  saved JSON report (D-075, D-076).
+- Dependencies of a `Gemfile` or `.gemspec` get their exact `locked` version from
+  `Gemfile.lock` (D-072).
+- Report schema 1.5: `configuration` and `dependencies[].locked`.
+- The terminal summary shows the configuration and the layers in effect.
 
 ### Changed
 - The terminal summary's "Most imported files" table is replaced by "Widest blast radius",

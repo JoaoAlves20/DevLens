@@ -9,8 +9,12 @@
   evidence. Type-only imports are left out (D-064): they are not loaded when the program runs.
 - **Complexity** per file, from the functions of each file (D-048, D-054, D-058).
 
-Findings: ``architecture.cycle`` (D-063), ``architecture.god-module`` (D-067) and
-``code.complex-function`` (D-068).
+- **Layers** (Day 9, D-069): with layers listed top first, a file may import the layers
+  below its own, never the ones above.
+
+Findings: ``architecture.cycle`` (D-063), ``architecture.god-module`` (D-067),
+``code.complex-function`` (D-068) and ``architecture.layer-violation`` (D-069). Thresholds come
+from ``devlens.toml`` (D-071).
 """
 
 from __future__ import annotations
@@ -22,38 +26,40 @@ from pathlib import PurePosixPath
 import networkx as nx
 
 from devlens.code.graph import build_graph
+from devlens.config import matcher
 from devlens.report import (
     Architecture,
+    ComplexFunctionThresholds,
     Cycle,
     FileEntry,
     FileMetrics,
     Finding,
     FolderMetrics,
+    GodModuleThresholds,
     Graph,
+    Layer,
     Location,
     Severity,
+    Thresholds,
 )
 from devlens.structure.hygiene import is_test_path
 
 #: A cycle of this many files or more is ``high`` instead of ``medium`` (D-063).
 LARGE_CYCLE = 10
-#: A file imported by at least this many files *and* importing at least this many is a god
-#: module (D-067). Configurable in ``devlens.toml`` from Day 9.
-GOD_MODULE_FAN_IN = 10
-GOD_MODULE_FAN_OUT = 10
 #: Files that re-export a package and define nothing: hubs by design, never god modules.
 _BARREL_NAMES = frozenset(
     {"__init__.py", "index.js", "index.mjs", "index.cjs", "index.jsx", "index.ts", "index.mts"}
     | {"index.cts", "index.tsx"}
 )
-#: Complexity above which a function is reported: ``medium``, then ``high`` (D-068).
-COMPLEX_FUNCTION = 20
-VERY_COMPLEX_FUNCTION = 40
 
 
 def analyze_architecture(
-    files: Sequence[FileEntry], graph: Graph
+    files: Sequence[FileEntry],
+    graph: Graph,
+    thresholds: Thresholds | None = None,
+    layers: Sequence[Layer] = (),
 ) -> tuple[Architecture, list[Finding]]:
+    limits = thresholds or Thresholds()
     digraph = build_graph(graph)
     dependents, depths = _blast_radius(digraph)
     functions = {entry.path: entry.functions or [] for entry in files}
@@ -80,8 +86,9 @@ def analyze_architecture(
     architecture = Architecture(files=metrics, folders=_folders(digraph), cycles=cycles)
     findings = [
         *_cycle_findings(cycles, graph),
-        *_god_module_findings(metrics, digraph),
-        *_complexity_findings(files),
+        *_god_module_findings(metrics, digraph, limits.god_module),
+        *_complexity_findings(files, limits.complex_function),
+        *_layer_findings(graph, layers),
     ]
     return architecture, findings
 
@@ -234,18 +241,20 @@ def _cycle_findings(cycles: Sequence[Cycle], graph: Graph) -> list[Finding]:
 # --------------------------------------------------------------------------- modules, functions
 
 
-def _god_module_findings(metrics: Sequence[FileMetrics], digraph: nx.DiGraph[str]) -> list[Finding]:
+def _god_module_findings(
+    metrics: Sequence[FileMetrics], digraph: nx.DiGraph[str], limits: GodModuleThresholds
+) -> list[Finding]:
     """Hubs of the application code (D-067). Test files and barrels (an ``__init__.py`` or
     ``index`` file with no function of its own) are hubs by design and never reported, and an
     import from a test does not count: a test helper required by every spec is not a problem."""
     findings = []
     for m in metrics:
-        if m.fan_in < GOD_MODULE_FAN_IN or m.fan_out < GOD_MODULE_FAN_OUT:
+        if m.fan_in < limits.fan_in or m.fan_out < limits.fan_out:
             continue
         if is_test_path(m.path) or (m.functions == 0 and _is_barrel(m.path)):
             continue
         fan_in = sum(1 for source in digraph.predecessors(m.path) if not is_test_path(source))
-        if fan_in < GOD_MODULE_FAN_IN:
+        if fan_in < limits.fan_in:
             continue
         findings.append(
             Finding(
@@ -262,13 +271,13 @@ def _is_barrel(path: str) -> bool:
     return PurePosixPath(path).name.lower() in _BARREL_NAMES
 
 
-def _complexity_findings(files: Sequence[FileEntry]) -> list[Finding]:
+def _complexity_findings(
+    files: Sequence[FileEntry], limits: ComplexFunctionThresholds
+) -> list[Finding]:
     return [
         Finding(
             rule_id="code.complex-function",
-            severity=(
-                Severity.HIGH if function.complexity > VERY_COMPLEX_FUNCTION else Severity.MEDIUM
-            ),
+            severity=(Severity.HIGH if function.complexity > limits.high else Severity.MEDIUM),
             message=(
                 f"{function.name} in {entry.path} has a cyclomatic complexity of "
                 f"{function.complexity}"
@@ -277,8 +286,44 @@ def _complexity_findings(files: Sequence[FileEntry]) -> list[Finding]:
         )
         for entry in files
         for function in entry.functions or []
-        if function.complexity > COMPLEX_FUNCTION
+        if function.complexity > limits.medium
     ]
 
 
-__all__ = ["analyze_architecture"]
+# ---------------------------------------------------------------------------------------- layers
+
+
+def layer_of(path: str, layers: Sequence[Layer]) -> int | None:
+    """The index of the first layer whose patterns match ``path`` (0 is the top)."""
+    for index, layer in enumerate(layers):
+        if matcher(layer.paths).match(path):
+            return index
+    return None
+
+
+def _layer_findings(graph: Graph, layers: Sequence[Layer]) -> list[Finding]:
+    """One finding per import of a file into a layer above its own (D-069). Type-only imports
+    count: they are still a dependency of the design, unlike in cycles (D-064)."""
+    if not layers:
+        return []
+    index = {path: layer_of(path, layers) for path in graph.nodes}
+    findings = []
+    for edge in graph.edges:
+        source, target = index.get(edge.source), index.get(edge.target)
+        if source is None or target is None or target >= source:
+            continue
+        findings.append(
+            Finding(
+                rule_id="architecture.layer-violation",
+                severity=Severity.MEDIUM,
+                message=(
+                    f"{edge.source} ({layers[source].name}) imports {edge.target} "
+                    f"({layers[target].name}), a layer above it"
+                ),
+                location=Location(path=edge.source, line=edge.imports[0].line),
+            )
+        )
+    return findings
+
+
+__all__ = ["analyze_architecture", "layer_of"]

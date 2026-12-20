@@ -62,6 +62,14 @@ DevLens never runs, imports, builds or installs anything from the analyzed
 repository: no package managers, no `setup.py`, no scripts. Manifests and lockfiles
 are read as text and parsed as data.
 
+### The repository's own configuration (added on Day 9, D-071, D-077)
+
+A `devlens.toml` at the root of the analyzed repository is read as TOML data: at most
+256 KB, never through a symlink, and an invalid file only produces a `config.invalid`
+finding. Its `[limits]` can only **lower** the limits in effect, never raise them, so a
+third-party repository cannot lift the protection above. The user's own file, given with
+`--config`, and the command-line options are not restricted.
+
 ## Alternatives considered
 
 - **Basic policy** (shallow clone without hooks or submodules, no limits): less code,

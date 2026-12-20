@@ -239,4 +239,83 @@ def test_analyze_summary_shows_cycles(tmp_path: Path) -> None:
     out = plain(result.stdout)
     assert result.exit_code == 0, result.output
     assert re.search(r"Cycles +1 \(2 files\)", out)
+    assert re.search(r"Configuration +defaults \(no devlens\.toml\)", out)
     assert "architecture.cycle" in out
+
+
+def test_command_line_limits_win_over_the_config(sample_project: Path, tmp_path: Path) -> None:
+    config = tmp_path / "mine.toml"
+    config.write_text('[limits]\nmax_file_size = "10B"\nmax_files = 1\n', encoding="utf-8")
+
+    result = runner.invoke(
+        app,
+        ["analyze", str(sample_project), "-c", str(config), "--max-files", "100", "-f", "json"],
+    )
+
+    assert result.exit_code == 0, result.output
+    report = Report.model_validate_json(result.stdout)
+    assert (report.limits.max_files, report.limits.max_file_bytes) == (100, 10)
+    assert report.configuration is not None
+    assert report.configuration.origin == "option"
+
+
+def test_an_invalid_config_is_an_error(sample_project: Path, tmp_path: Path) -> None:
+    config = tmp_path / "mine.toml"
+    config.write_text("[limits\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["analyze", str(sample_project), "--config", str(config)])
+
+    assert result.exit_code == 1
+    assert "not valid TOML" in plain(result.stderr)
+
+
+def cycle_project(root: Path) -> Path:
+    (root / "pkg").mkdir(parents=True)
+    (root / "pkg" / "a.py").write_text("from lib import b\n", encoding="utf-8")
+    (root / "lib").mkdir()
+    (root / "lib" / "b.py").write_text("from pkg import a\n", encoding="utf-8")
+    return root
+
+
+def test_diagram_of_a_folder(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["diagram", str(cycle_project(tmp_path / "p"))])
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.startswith("%% DevLens")
+    assert "flowchart TB" in result.stdout
+    assert "stroke:#e5534b" in result.stdout
+
+
+def test_diagram_of_a_saved_report(tmp_path: Path) -> None:
+    saved = tmp_path / "report.json"
+    analyzed = runner.invoke(app, ["analyze", str(cycle_project(tmp_path / "p")), "-o", str(saved)])
+    assert analyzed.exit_code == 0, analyzed.output
+
+    out = tmp_path / "arch.dot"
+    result = runner.invoke(
+        app, ["diagram", str(saved), "--format", "dot", "--depth", "1", "-o", str(out)]
+    )
+
+    assert result.exit_code == 0, result.output
+    text = out.read_text(encoding="utf-8")
+    assert text.startswith("// DevLens") and "digraph devlens" in text
+    assert "folders up to depth 1" in text
+
+
+def test_diagram_of_an_old_report(tmp_path: Path) -> None:
+    saved = tmp_path / "old.json"
+    saved.write_text('{"schema_version": "1.0"}', encoding="utf-8")
+
+    result = runner.invoke(app, ["diagram", str(saved)])
+
+    assert result.exit_code == 1
+    assert "not a report of this DevLens version" in plain(result.stderr)
+
+
+def test_diagram_with_nothing_to_draw(tmp_path: Path) -> None:
+    (tmp_path / "README.md").write_text("# x\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["diagram", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "no import graph" in plain(result.stderr)

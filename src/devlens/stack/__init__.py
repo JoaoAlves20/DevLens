@@ -12,6 +12,7 @@ from pathlib import Path
 from devlens.report import (
     Dependency,
     DependencyScope,
+    Ecosystem,
     FileEntry,
     FileOrigin,
     FileStatus,
@@ -23,7 +24,7 @@ from devlens.report import (
     TechnologyCategory,
 )
 from devlens.stack.catalog import CATALOG, Tech
-from devlens.stack.manifests import ManifestError, parser_for
+from devlens.stack.manifests import ManifestError, parse_gemfile_lock, parser_for
 
 MAX_EVIDENCE = 5
 _CATEGORY_ORDER = list(TechnologyCategory)
@@ -53,6 +54,7 @@ def analyze_stack(root: Path, files: Sequence[FileEntry]) -> tuple[Stack, list[F
                 )
             )
 
+    dependencies = _with_locked_versions(root, own, dependencies)
     dependencies.sort(key=lambda d: (d.manifest, d.name, _SCOPE_ORDER.index(d.scope)))
     paths = [f.path for f in own]
     # Every technology looks at every path: index them by file name once.
@@ -62,6 +64,26 @@ def analyze_stack(root: Path, files: Sequence[FileEntry]) -> tuple[Stack, list[F
     technologies = [t for tech in CATALOG if (t := _detect(tech, dependencies, paths, by_name))]
     technologies.sort(key=lambda t: (_CATEGORY_ORDER.index(t.category), t.name.lower()))
     return Stack(technologies=technologies, dependencies=dependencies), findings
+
+
+def _with_locked_versions(
+    root: Path, files: Sequence[FileEntry], dependencies: list[Dependency]
+) -> list[Dependency]:
+    """``locked`` from the ``Gemfile.lock`` in the folder of each Ruby manifest (D-072)."""
+    locks: dict[str, dict[str, tuple[str, int]]] = {}
+    for entry in files:
+        if entry.path.rpartition("/")[2] == "Gemfile.lock" and entry.status is FileStatus.OK:
+            text = (root / entry.path).read_bytes().decode("utf-8", errors="replace")
+            locks[entry.path.rpartition("/")[0]] = parse_gemfile_lock(text)
+    if not locks:
+        return dependencies
+    result = []
+    for dependency in dependencies:
+        locked = locks.get(dependency.manifest.rpartition("/")[0], {}).get(dependency.name)
+        if dependency.ecosystem is Ecosystem.RUBYGEMS and locked:
+            dependency = dependency.model_copy(update={"locked": locked[0]})
+        result.append(dependency)
+    return result
 
 
 def _detect(

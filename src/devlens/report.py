@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "1.4"
+SCHEMA_VERSION = "1.5"
 
 #: Rule ids are grouped by area (D-032): ``structure.large-file``, ``architecture.cycle``.
 RULE_ID_PATTERN = r"^[a-z]+(\.[a-z0-9]+(-[a-z0-9]+)*)+$"
@@ -261,6 +261,9 @@ class Dependency(_Model):
     scope: DependencyScope
     #: The manifest that declares it.
     manifest: str
+    #: The exact version installed, from the lockfile next to the manifest (schema 1.5, D-072):
+    #: ``Gemfile.lock`` for now; the other lockfiles arrive with Day 11.
+    locked: str | None = None
 
 
 class TechnologyCategory(StrEnum):
@@ -407,10 +410,91 @@ class Architecture(_Model):
     cycles: list[Cycle]
 
 
+class SizeLimits(_Model):
+    """``lines`` code lines or ``methods`` methods: a class above either one is reported."""
+
+    lines: Annotated[int, Field(ge=1)]
+    methods: Annotated[int, Field(ge=1)]
+
+
+class LargeFileThresholds(_Model):
+    """``structure.large-file`` from this many code lines (D-039)."""
+
+    low: Annotated[int, Field(ge=1)] = 500
+    medium: Annotated[int, Field(ge=1)] = 1000
+
+
+class GodModuleThresholds(_Model):
+    """``architecture.god-module`` from these fan-in *and* fan-out (D-067)."""
+
+    fan_in: Annotated[int, Field(ge=1)] = 10
+    fan_out: Annotated[int, Field(ge=1)] = 10
+
+
+class ComplexFunctionThresholds(_Model):
+    """``code.complex-function`` above these complexities (D-068)."""
+
+    medium: Annotated[int, Field(ge=1)] = 20
+    high: Annotated[int, Field(ge=1)] = 40
+
+
+class ComplexActionThresholds(_Model):
+    """``rails.complex-action`` above this complexity (D-074)."""
+
+    low: Annotated[int, Field(ge=1)] = 10
+
+
+class FatClassThresholds(_Model):
+    """``rails.fat-controller`` / ``rails.fat-model`` above these sizes (D-073)."""
+
+    low: SizeLimits
+    medium: SizeLimits
+
+
+class Thresholds(_Model):
+    """When a rule reports a finding; every value can be set in ``devlens.toml`` (D-071)."""
+
+    large_file: LargeFileThresholds = LargeFileThresholds()
+    god_module: GodModuleThresholds = GodModuleThresholds()
+    complex_function: ComplexFunctionThresholds = ComplexFunctionThresholds()
+    complex_action: ComplexActionThresholds = ComplexActionThresholds()
+    fat_controller: FatClassThresholds = FatClassThresholds(
+        low=SizeLimits(lines=200, methods=20), medium=SizeLimits(lines=400, methods=40)
+    )
+    fat_model: FatClassThresholds = FatClassThresholds(
+        low=SizeLimits(lines=300, methods=30), medium=SizeLimits(lines=600, methods=60)
+    )
+
+
+class Layer(_Model):
+    """One layer of the architecture (D-069). Layers are listed top first: a layer may import
+    the ones below it, never the ones above."""
+
+    name: Annotated[str, Field(min_length=1)]
+    #: Glob patterns relative to the repository root: ``*`` within a folder, ``**`` across
+    #: folders (``app/models/**``, ``**/app/models/**``).
+    paths: Annotated[list[str], Field(min_length=1)]
+
+
+class Configuration(_Model):
+    """What the analysis was configured with (schema 1.5, D-071)."""
+
+    #: ``default`` (no file), ``repository`` (``devlens.toml`` of the analyzed repository) or
+    #: ``option`` (a file given with ``--config``).
+    origin: Literal["default", "repository", "option"]
+    #: The file, relative to the repository for ``repository``, as given for ``option``.
+    path: str | None = None
+    thresholds: Thresholds = Thresholds()
+    layers: list[Layer] = Field(default_factory=list)
+    #: ``config`` when the layers come from the file, ``rails`` for the minimal Rails rule used
+    #: when the file declares none (D-070), ``None`` without layers.
+    layers_from: Literal["config", "rails"] | None = None
+
+
 class Report(_Model):
     """The full result of ``devlens analyze``."""
 
-    schema_version: Literal["1.4"] = "1.4"
+    schema_version: Literal["1.5"] = "1.5"
     tool: ToolInfo
     generated_at: datetime
     source: Source
@@ -428,4 +512,6 @@ class Report(_Model):
     graph: Graph | None = None
     #: Added in schema 1.4 (Day 8).
     architecture: Architecture | None = None
+    #: Added in schema 1.5 (Day 9).
+    configuration: Configuration | None = None
     findings: list[Finding] = Field(default_factory=list)

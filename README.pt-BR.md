@@ -30,7 +30,10 @@ mesmo relatório. Nada do repositório analisado é executado.
 | **Grafo de imports** | Qual arquivo importa qual, em **Python**, **JavaScript / TypeScript** e **Ruby / Rails**, e cada import externo classificado como biblioteca padrão, terceiros (uma dependência declarada) ou não resolvido |
 | **Funções** | Cada função e método por arquivo, com as linhas, as linhas de código e a complexidade ciclomática |
 | **Arquitetura** | Dependências circulares com o menor ciclo, fan-in / fan-out e instabilidade de cada arquivo e pasta, e o **raio de impacto** de cada arquivo: quantos arquivos dependem dele, direta ou indiretamente, e a que distância |
-| **Achados** | Ciclos, "god modules", funções complexas demais, arquivos grandes, itens de higiene e lockfiles ausentes, manifestos que não podem ser lidos, cada um com severidade e localização |
+| **Camadas** | A sua arquitetura como camadas num [`devlens.toml`](docs/configuration.md) (controllers → services → models) e cada import que sobe uma camada; aplicações Rails já vêm com uma regra mínima (models não podem depender de controllers, helpers ou views) |
+| **Rails** | Versões do Rails sem suporte (pelo `Gemfile.lock`), controllers e models inchados, actions de controller com lógica demais |
+| **Diagramas** | `devlens diagram`: a arquitetura em Mermaid ou Graphviz, pastas e os imports entre elas, com ciclos, camadas e violações destacados |
+| **Achados** | Ciclos, violações de camadas, "god modules", funções complexas demais, problemas de Rails, arquivos grandes, itens de higiene e lockfiles ausentes, manifestos que não podem ser lidos, cada um com severidade e localização. Todos os limites podem ser mudados no `devlens.toml` |
 
 O terminal mostra um resumo; `--format json` gera o relatório completo, descrito em
 [docs/report-format.md](docs/report-format.md) (em inglês) e validado por um
@@ -67,10 +70,6 @@ devlens --version
 O pacote se chama `devlens-analyzer` no PyPI porque `devlens` já estava em uso
 ([D-041](DECISIONS.md)); o comando é `devlens`.
 
-> **Sobre as versões:** a versão no PyPI é a 0.1.0 (estrutura e stack). O grafo de imports, as
-> funções e as métricas de arquitetura chegam ao PyPI na 0.2.0; para usar agora, instale pelo GitHub:
-> `pipx install git+https://github.com/JoaoAlves20/DevLens`.
-
 ## Como usar
 
 ```bash
@@ -79,6 +78,9 @@ devlens analyze https://gitlab.com/grupo/repo   # qualquer URL Git https:// púb
 devlens analyze ./meu-projeto                   # uma pasta local
 devlens analyze ./meu-projeto -o relatorio.json # o relatório completo salvo em JSON
 devlens analyze dono/repo --format json | jq .  # JSON na saída padrão (o progresso vai para o stderr)
+devlens analyze ./meu-projeto -c regras.toml    # a sua configuração no lugar da do repositório
+devlens diagram dono/repo                       # a arquitetura como diagrama Mermaid
+devlens diagram relatorio.json -f dot -o arq.dot # Graphviz, a partir de um relatório salvo
 devlens info                                    # o que esta versão analisa
 ```
 
@@ -90,6 +92,11 @@ devlens info                                    # o que esta versão analisa
 | `--max-files` | `50000` | Máximo de arquivos aceitos |
 | `--max-file-size` | `1MB` | Arquivos maiores são listados, mas não analisados |
 | `--timeout` | `300` | Segundos permitidos para o clone |
+| `-c`, `--config` | | Um `devlens.toml` para usar no lugar do do repositório ([configuração](docs/configuration.md)) |
+
+O `devlens diagram` aceita as mesmas opções, mais `--format mermaid|dot`, `--depth N` (níveis
+de pasta; por padrão abre primeiro as pastas com mais imports, enquanto o diagrama couber em 30
+nós) e `-o arquivo`.
 
 **Seguro por padrão** ([ADR 0006](docs/adr/0006-safe-repository-ingestion.md)):
 - Repositórios remotos são clonados de forma rasa numa pasta temporária, apagada no final.
@@ -167,15 +174,48 @@ Um trecho do relatório JSON do mesmo repositório:
 }
 ```
 
+A arquitetura do próprio DevLens, desenhada por `devlens diagram JoaoAlves20/DevLens` (o
+GitHub renderiza Mermaid; setas vermelhas fecham um ciclo, as laranja tracejadas quebram uma
+regra de camadas):
+
+```mermaid
+flowchart TB
+  n0["scripts<br/><small>2 files</small>"]
+  n1["src/devlens<br/><small>7 files</small>"]
+  n2["src/devlens/architecture<br/><small>1 file</small>"]
+  n3["src/devlens/code<br/><small>7 files</small>"]
+  n4["src/devlens/ingest<br/><small>4 files</small>"]
+  n5["src/devlens/stack<br/><small>3 files</small>"]
+  n6["src/devlens/structure<br/><small>5 files</small>"]
+  n7["tests<br/><small>20 files</small>"]
+  n0 -->|2| n1
+  n1 -->|1| n2
+  n1 -->|1| n3
+  n1 -->|3| n4
+  n1 -->|1| n5
+  n1 -->|1| n6
+  n2 -->|1| n1
+  n2 -->|1| n3
+  n2 -->|1| n6
+  n3 -->|6| n1
+  n3 -->|5| n6
+  n4 -->|4| n1
+  n5 -->|3| n1
+  n6 -->|5| n1
+  n7 -->|19| n1
+  n7 -->|1| n2
+  n7 -->|11| n3
+  n7 -->|3| n4
+  n7 -->|2| n5
+  n7 -->|6| n6
+```
+
 ## O que vem a seguir
 
 | Área | O que o DevLens vai reportar |
 |---|---|
-| **Camadas** | Regras de quais pastas podem importar quais (`devlens.toml`) e as suas violações |
-| **Rails** | Controllers e models inchados, versões do Rails sem suporte |
 | **Histórico** | Churn, autoria e hotspots (arquivos que mudam muito e são complexos), a partir do histórico do Git |
 | **Duplicação** | Código copiado e colado, inclusive clones com identificadores renomeados |
-| **Diagramas** | Diagramas de arquitetura em Mermaid / Graphviz |
 | **Dependências** | Vulnerabilidades conhecidas (OSV.dev), pacotes desatualizados, licenças |
 | **Relatório** | Nota de saúde, relatórios em Markdown / HTML / SARIF |
 | **Interface web** | `devlens serve`: um painel local no estilo "HUD" escuro, centrado no grafo ([direção visual](docs/design/visual-direction.md)), com grafo interativo, treemap e matriz de dependências |
@@ -220,7 +260,7 @@ O escopo de cada sessão está no [ROADMAP.md](ROADMAP.md), com uma issue por Da
 | Fase | Milestone | Conteúdo |
 |---|---|---|
 | 1. Motor e CLI | v0.1.0 ✅ | Ingestão segura, contrato do relatório, estrutura e detecção de tecnologias |
-| | v0.2.0 | Grafos de imports (Python, JS/TS, Ruby/Zeitwerk) ✅, funções por arquivo ✅, métricas de arquitetura ✅, raio de impacto ✅, regras de camadas, diagramas |
+| | v0.2.0 ✅ | Grafos de imports (Python, JS/TS, Ruby/Zeitwerk), funções por arquivo, métricas de arquitetura, raio de impacto, regras de camadas e de Rails, diagramas |
 | | v0.3.0 | Duplicação, dependências e vulnerabilidades, churn / autoria / hotspots, nota de saúde, relatórios |
 | 2. Interface web local | v0.4.0 | `devlens serve`, painel HUD, grafo interativo, treemap, matriz, explorador de achados |
 | 3. Lançamento | v1.0.0 | GitHub Action, demo estática |
