@@ -266,7 +266,7 @@ def test_an_invalid_config_is_an_error(sample_project: Path, tmp_path: Path) -> 
     result = runner.invoke(app, ["analyze", str(sample_project), "--config", str(config)])
 
     assert result.exit_code == 1
-    assert "not valid TOML" in plain(result.stderr)
+    assert "not valid TOML" in " ".join(plain(result.stderr).split())
 
 
 def cycle_project(root: Path) -> Path:
@@ -309,7 +309,7 @@ def test_diagram_of_an_old_report(tmp_path: Path) -> None:
     result = runner.invoke(app, ["diagram", str(saved)])
 
     assert result.exit_code == 1
-    assert "not a report of this DevLens version" in plain(result.stderr)
+    assert "not a report of this DevLens version" in " ".join(plain(result.stderr).split())
 
 
 def test_diagram_with_nothing_to_draw(tmp_path: Path) -> None:
@@ -318,4 +318,4 @@ def test_diagram_with_nothing_to_draw(tmp_path: Path) -> None:
     result = runner.invoke(app, ["diagram", str(tmp_path)])
 
     assert result.exit_code == 1
-    assert "no import graph" in plain(result.stderr)
+    assert "no import graph" in " ".join(plain(result.stderr).split())

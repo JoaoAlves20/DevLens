@@ -15,7 +15,7 @@ from devlens.diagram import (
     folder,
     render,
 )
-from devlens.report import Report
+from devlens.report import Edge, Graph, ImportRef, Report
 
 
 def project(root: Path, files: dict[str, str]) -> Path:
@@ -128,15 +128,27 @@ def test_nothing_to_draw(tmp_path: Path) -> None:
         render(empty, DiagramFormat.MERMAID)
 
 
-def test_names_are_escaped(tmp_path: Path) -> None:
-    root = project(
-        tmp_path / "repo",
-        {'we"ird/a.py': "import b\n", 'we"ird/b.py': "", "main.py": "import a\n"},
+def test_names_are_escaped(report: Report) -> None:
+    # Built in memory: Windows does not allow quotes in file names.
+    odd = report.model_copy(
+        update={
+            "graph": Graph(
+                nodes=['we"ird/a.py', "main.py"],
+                edges=[
+                    Edge(
+                        source="main.py",
+                        target='we"ird/a.py',
+                        imports=[ImportRef(module="a", line=1)],
+                    )
+                ],
+                external=[],
+            ),
+            "architecture": None,
+        }
     )
-    report = analyze(str(root))
 
-    assert "we#quot;ird" in render(report, DiagramFormat.MERMAID)
-    assert 'we\\"ird' in render(report, DiagramFormat.DOT)
+    assert "we#quot;ird" in render(odd, DiagramFormat.MERMAID)
+    assert 'we\\"ird' in render(odd, DiagramFormat.DOT)
 
 
 def test_auto_groups_go_through_a_single_subfolder() -> None:
