@@ -6,10 +6,10 @@ all read this same structure.
 
 - Models: [`src/devlens/report.py`](../src/devlens/report.py)
 - JSON Schema: [`schema/report.schema.json`](../schema/report.schema.json)
-- Current `schema_version`: **1.4** (1.1 added `structure` and the `language`, `origin`
+- Current `schema_version`: **1.5** (1.1 added `structure` and the `language`, `origin`
   and `lines` of each file; 1.2 added `stack`; 1.3 added `graph`, the `functions` of each
   file and the `gitignored` skip reason; 1.4 added `architecture` and the `type_only` flag of
-  each import)
+  each import; 1.5 added `configuration` and the `locked` version of each dependency)
 
 ## Versioning
 
@@ -36,6 +36,7 @@ Consumers should check `schema_version` and accept any `1.x` version.
 | `stack` | Declared dependencies and detected technologies (see below) |
 | `graph` | Who imports whom: files, edges and external imports (see below) |
 | `architecture` | Coupling, instability, complexity and blast radius of every file and folder, and the cycles (see below) |
+| `configuration` | The `devlens.toml` in effect: thresholds and layers (see below) |
 | `findings` | Problems and observations (see below) |
 
 Paths are always relative to the repository root and use `/`, on every operating system.
@@ -186,7 +187,9 @@ runtime declaration wins), `evidence` lists up to five files. `category` is one 
 
 **Dependencies** ([D-043](../DECISIONS.md)) are every package declared in these manifests,
 sorted by manifest, then name. Nothing is resolved or installed; `version` is written exactly
-as declared.
+as declared. `locked` is the exact version from the lockfile next to the manifest (D-072):
+`Gemfile.lock` for `Gemfile` and `*.gemspec` dependencies for now, the other lockfiles with the
+vulnerability checks of Day 11; `null` otherwise.
 
 | Manifest | `ecosystem` | Scopes |
 |---|---|---|
@@ -324,6 +327,32 @@ the cycles. Excerpt of `lobsters/lobsters`:
 | `folders` | Every folder holding graph files, sorted by path (the root is `"."`), with `files` below it and the same `fan_in`, `fan_out` and `instability` counting only the files outside the folder (Robert C. Martin's package metrics) |
 | `cycles` | Files that import each other in a circle (D-063): one entry per strongly connected component of the graph without its type-only edges, largest first. `files` lists them all, sorted; `shortest` is the shortest circle among them, each file importing the next and the last one the first |
 
+## Configuration
+
+What the analysis was configured with ([configuration guide](configuration.md), D-071):
+
+```json
+{
+  "origin": "default",
+  "path": null,
+  "thresholds": { "large_file": { "low": 500, "medium": 1000 }, "...": "..." },
+  "layers": [
+    { "name": "presentation",
+      "paths": ["**/app/controllers/**", "**/app/helpers/**", "**/app/views/**"] },
+    { "name": "models", "paths": ["**/app/models/**"] }
+  ],
+  "layers_from": "rails"
+}
+```
+
+| Field | Description |
+|---|---|
+| `origin` | `default` (no file), `repository` (the analyzed repository's `devlens.toml`) or `option` (a `--config` file) |
+| `path` | The file: `devlens.toml` for `repository`, the path as given for `option`, `null` for `default` |
+| `thresholds` | Every threshold in effect, the defaults included |
+| `layers` | The layers, top first (D-069) |
+| `layers_from` | `config` (from the file), `rails` (the minimal Rails rule, D-070) or `null` without layers |
+
 ## Findings
 
 ```json
@@ -353,3 +382,11 @@ the cycles. Excerpt of `lobsters/lobsters`:
 | `architecture.cycle` | `medium`, `high` from 10 files | A cycle of `architecture.cycles` (D-063); `location` is the first import of its shortest circle |
 | `architecture.god-module` | `medium` | A file imported by at least 10 files and importing at least 10 (D-067). Test files, and imports coming from them, do not count; nor do barrels (`__init__.py`, `index.*`) without functions of their own |
 | `code.complex-function` | `medium` above 20, `high` above 40 | A function's cyclomatic complexity (D-068); `location` is the function |
+| `architecture.layer-violation` | `medium` | A file imports a file of a layer above its own (D-069); `location` is the first import |
+| `rails.eol-version` | `high` without security fixes, `low` with security fixes only | The Rails version of an application is past its support on the day of the analysis (D-072); `location` is the `rails` line of `Gemfile.lock`, or the manifest |
+| `rails.fat-controller` | `low` above 200 code lines or 20 methods, `medium` above 400 or 40 | A class of `app/controllers`, not a concern (D-073) |
+| `rails.fat-model` | `low` above 300 code lines or 30 methods, `medium` above 600 or 60 | A class of `app/models`, not a concern (D-073) |
+| `rails.complex-action` | `low` | A method of `app/controllers` with a complexity above 10 and up to the `code.complex-function` threshold (D-074) |
+| `config.invalid` | `low` | The analyzed repository's `devlens.toml` cannot be used; the defaults were used (D-071) |
+
+Every threshold can be changed in `devlens.toml` ([configuration guide](configuration.md)).

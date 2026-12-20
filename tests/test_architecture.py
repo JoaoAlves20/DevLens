@@ -2,16 +2,20 @@ from __future__ import annotations
 
 import pytest
 
-from devlens.architecture import analyze_architecture
+from devlens.architecture import analyze_architecture, layer_of
 from devlens.report import (
+    ComplexFunctionThresholds,
     Edge,
     FileEntry,
     FileStatus,
     Finding,
     Function,
+    GodModuleThresholds,
     Graph,
     ImportRef,
+    Layer,
     Severity,
+    Thresholds,
 )
 
 
@@ -195,3 +199,49 @@ def test_complex_functions(complexity: int, severity: Severity | None) -> None:
         assert found[0].message == f"f1 in a.py has a cyclomatic complexity of {complexity}"
         assert found[0].location is not None
         assert (found[0].location.path, found[0].location.line) == ("a.py", 2)
+
+
+def test_layer_violations() -> None:
+    layers = [
+        Layer(name="web", paths=["web/**"]),
+        Layer(name="core", paths=["core/**", "web/shared/**"]),  # the first match wins
+        Layer(name="db", paths=["db/**"]),
+    ]
+    edges = graph(
+        "web/views>core/rules",
+        "web/views>db/tables",
+        "core/rules>db/tables",
+        "db/tables>core/rules",
+        "core/rules>web/shared/x",
+        "core/rules>scripts/tool",
+        "scripts/tool>web/views",
+        type_only=("db/tables>web/views",),
+    )
+
+    _, findings = analyze_architecture([], edges, layers=layers)
+
+    assert [f.message for f in rules(findings, "architecture.layer-violation")] == [
+        "core/rules (core) imports web/shared/x (web), a layer above it",
+        "db/tables (db) imports core/rules (core), a layer above it",
+        "db/tables (db) imports web/views (web), a layer above it",
+    ]
+    assert layer_of("web/shared/x", layers) == 0
+    assert layer_of("scripts/tool", layers) is None
+
+
+def test_thresholds_from_the_configuration() -> None:
+    thresholds = Thresholds(
+        god_module=GodModuleThresholds(fan_in=1, fan_out=1),
+        complex_function=ComplexFunctionThresholds(medium=2, high=3),
+    )
+    _, findings = analyze_architecture(
+        [entry("b.py", 3, 4)], graph("a.py>b.py", "b.py>c.py"), thresholds
+    )
+
+    assert [f.location.path for f in rules(findings, "architecture.god-module") if f.location] == [
+        "b.py"
+    ]
+    assert [f.severity for f in rules(findings, "code.complex-function")] == [
+        Severity.MEDIUM,
+        Severity.HIGH,
+    ]

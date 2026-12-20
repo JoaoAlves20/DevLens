@@ -6,29 +6,31 @@ errors go to stderr, so ``devlens analyze ... --format json | jq`` always receiv
 
 from __future__ import annotations
 
-import re
 from collections import Counter
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
 import typer
+from pydantic import ValidationError
 from rich.console import Console, Group
 from rich.table import Table
 from rich.tree import Tree
 
 from devlens import __version__
 from devlens.analyze import DEFAULT_LIMITS, MB, analyze
+from devlens.config import parse_size as _parse_size
+from devlens.diagram import DiagramFormat, render
 from devlens.errors import DevLensError
 from devlens.report import (
     Architecture,
+    Configuration,
     DirectoryStats,
     FileEntry,
     FileStatus,
     Graph,
     HygieneStatus,
     ImportKind,
-    Limits,
     Report,
     Severity,
     Stack,
@@ -51,19 +53,13 @@ class OutputFormat(StrEnum):
     JSON = "json"
 
 
-_SIZE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(B|KB|MB|GB)?\s*$", re.IGNORECASE)
-_UNITS = {"B": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3}
-
-
 def parse_size(text: str) -> int:
     """``"500MB"`` -> bytes. Units are binary (1 MB = 1024² bytes); a bare number is bytes."""
-    match = _SIZE.match(text)
-    if not match:
-        raise typer.BadParameter(f"{text!r} is not a size such as 500MB, 2GB or 750KB.")
-    value = float(match[1]) * _UNITS[(match[2] or "B").upper()]
-    if value < 1:
-        raise typer.BadParameter("The size must be at least 1 byte.")
-    return int(value)
+    try:
+        return _parse_size(text)
+    except ValueError as error:
+        message = str(error)
+        raise typer.BadParameter(message[0].upper() + message[1:] + ".") from None
 
 
 def _version_callback(value: bool) -> None:
@@ -86,6 +82,80 @@ def main(
     ] = False,
 ) -> None:
     """DevLens analyzes a repository and produces a technical report."""
+
+
+ConfigOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--config",
+        "-c",
+        help="Use this devlens.toml instead of the repository's own.",
+        exists=True,
+        dir_okay=False,
+    ),
+]
+MaxSizeOption = Annotated[
+    str | None,
+    typer.Option(
+        "--max-size",
+        help=f"Largest repository accepted [default: {DEFAULT_LIMITS.max_repo_bytes // MB}MB].",
+    ),
+]
+MaxFilesOption = Annotated[
+    int | None,
+    typer.Option(
+        "--max-files", min=1, help=f"Most files accepted [default: {DEFAULT_LIMITS.max_files}]."
+    ),
+]
+TimeoutOption = Annotated[
+    int | None,
+    typer.Option(
+        "--timeout",
+        min=1,
+        help=f"Seconds allowed for cloning [default: {DEFAULT_LIMITS.timeout_seconds}].",
+    ),
+]
+MaxFileSizeOption = Annotated[
+    str | None,
+    typer.Option(
+        "--max-file-size",
+        help=(
+            "Larger files are listed but not parsed "
+            f"[default: {DEFAULT_LIMITS.max_file_bytes // MB}MB]."
+        ),
+    ),
+]
+
+
+def _run(
+    source: str,
+    config_file: Path | None,
+    max_size: str | None,
+    max_files: int | None,
+    timeout: int | None,
+    max_file_size: str | None,
+) -> Report:
+    """Run the analysis; the limits typed on the command line win over any file (D-034)."""
+    given = {
+        "max_repo_bytes": parse_size(max_size) if max_size is not None else None,
+        "max_files": max_files,
+        "timeout_seconds": timeout,
+        "max_file_bytes": parse_size(max_file_size) if max_file_size is not None else None,
+    }
+    chosen = {key: value for key, value in given.items() if value is not None}
+    limits = DEFAULT_LIMITS.model_copy(update=chosen)
+    try:
+        with err_console.status("Starting...") as status:
+            return analyze(
+                source,
+                limits,
+                explicit=chosen.keys(),
+                config_file=config_file,
+                progress=lambda m: status.update(f"{m}..."),
+            )
+    except DevLensError as error:
+        err_console.print(f"[bold red]Error:[/bold red] {error}")
+        raise typer.Exit(1) from None
 
 
 @app.command("analyze")
@@ -112,34 +182,15 @@ def analyze_command(
             dir_okay=False,
         ),
     ] = None,
-    max_size: Annotated[
-        str, typer.Option("--max-size", help="Largest repository accepted.")
-    ] = f"{DEFAULT_LIMITS.max_repo_bytes // MB}MB",
-    max_files: Annotated[
-        int, typer.Option("--max-files", min=1, help="Most files accepted.")
-    ] = DEFAULT_LIMITS.max_files,
-    timeout: Annotated[
-        int, typer.Option("--timeout", min=1, help="Seconds allowed for cloning.")
-    ] = DEFAULT_LIMITS.timeout_seconds,
-    max_file_size: Annotated[
-        str, typer.Option("--max-file-size", help="Larger files are listed but not parsed.")
-    ] = f"{DEFAULT_LIMITS.max_file_bytes // MB}MB",
+    config_file: ConfigOption = None,
+    max_size: MaxSizeOption = None,
+    max_files: MaxFilesOption = None,
+    timeout: TimeoutOption = None,
+    max_file_size: MaxFileSizeOption = None,
 ) -> None:
     """Analyze a repository and print a summary or write the report."""
     fmt = _resolve_format(output_format, output)
-    limits = Limits(
-        max_repo_bytes=parse_size(max_size),
-        max_files=max_files,
-        timeout_seconds=timeout,
-        max_file_bytes=parse_size(max_file_size),
-    )
-
-    try:
-        with err_console.status("Starting...") as status:
-            report = analyze(source, limits, progress=lambda m: status.update(f"{m}..."))
-    except DevLensError as error:
-        err_console.print(f"[bold red]Error:[/bold red] {error}")
-        raise typer.Exit(1) from None
+    report = _run(source, config_file, max_size, max_files, timeout, max_file_size)
 
     if fmt is OutputFormat.JSON:
         payload = report.model_dump_json(indent=2) + "\n"
@@ -151,6 +202,69 @@ def analyze_command(
             typer.echo(payload.encode("utf-8"), nl=False)
         return
     _print_summary(report)
+
+
+@app.command("diagram")
+def diagram_command(
+    source: Annotated[
+        str,
+        typer.Argument(
+            help="A JSON report saved by `devlens analyze -o`, or what `analyze` accepts."
+        ),
+    ],
+    diagram_format: Annotated[
+        DiagramFormat,
+        typer.Option(
+            "--format",
+            "-f",
+            help="mermaid (GitHub, Markdown) or dot (Graphviz).",
+            case_sensitive=False,
+        ),
+    ] = DiagramFormat.MERMAID,
+    depth: Annotated[
+        int | None,
+        typer.Option(
+            "--depth", min=1, help="Folder levels drawn [default: the most that fit 30 folders]."
+        ),
+    ] = None,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write the diagram to this file.", dir_okay=False),
+    ] = None,
+    config_file: ConfigOption = None,
+    max_size: MaxSizeOption = None,
+    max_files: MaxFilesOption = None,
+    timeout: TimeoutOption = None,
+    max_file_size: MaxFileSizeOption = None,
+) -> None:
+    """Draw the architecture: folders, the imports between them, cycles and layers."""
+    saved = Path(source)
+    if saved.suffix.lower() == ".json" and saved.is_file():
+        report = _load_report(saved)
+    else:
+        report = _run(source, config_file, max_size, max_files, timeout, max_file_size)
+    try:
+        text = render(report, diagram_format, depth)
+    except DevLensError as error:
+        err_console.print(f"[bold red]Error:[/bold red] {error}")
+        raise typer.Exit(1) from None
+    if output:
+        output.write_text(text, encoding="utf-8", newline="\n")
+        err_console.print(f"Diagram written to [bold]{output}[/bold]")
+    else:
+        typer.echo(text.encode("utf-8"), nl=False)
+
+
+def _load_report(path: Path) -> Report:
+    try:
+        return Report.model_validate_json(path.read_bytes())
+    except ValidationError:
+        err_console.print(
+            f"[bold red]Error:[/bold red] {path} is not a report of this DevLens version "
+            f"(schema {Report.model_fields['schema_version'].default}); run "
+            "`devlens analyze ... -o report.json` again."
+        )
+        raise typer.Exit(1) from None
 
 
 def _resolve_format(chosen: OutputFormat | None, output: Path | None) -> OutputFormat:
@@ -196,6 +310,8 @@ def _print_summary(report: Report) -> None:
 
     if report.stack and report.stack.dependencies:
         table.add_row("Dependencies", _dependencies(report.stack))
+    if report.configuration:
+        table.add_row("Configuration", _configuration(report.configuration))
 
     console.print(f"[bold]DevLens[/bold] {report.tool.version}")
     console.print(table)
@@ -207,6 +323,20 @@ def _print_summary(report: Report) -> None:
         _print_code(report.graph, report.files, report.architecture)
     _print_findings(report)
     console.print("\n[dim]Use --format json for the full report.[/dim]")
+
+
+def _configuration(configuration: Configuration) -> str:
+    origin = {
+        "default": "defaults (no devlens.toml)",
+        "repository": "devlens.toml of the repository",
+        "option": f"{configuration.path} (--config)",
+    }[configuration.origin]
+    names = " > ".join(layer.name for layer in configuration.layers)
+    if configuration.layers_from == "rails":
+        return f"{origin}; minimal Rails layers: {names}"
+    if configuration.layers:
+        return f"{origin}; layers: {names}"
+    return origin
 
 
 TOP_LANGUAGES = 8
@@ -470,5 +600,8 @@ def info() -> None:
     console.print("  structure: languages, lines of code, folders, largest files, hygiene")
     console.print("  stack: declared dependencies, frameworks, tools, CI and containers")
     console.print("  code: import graph, functions and complexity (Python, JS/TS, Ruby)")
-    console.print("  architecture: cycles, coupling, instability, god modules, blast radius")
-    console.print("Next: layer rules, Rails rules and diagrams.")
+    console.print("  architecture: cycles, coupling, instability, god modules, blast radius,")
+    console.print("    layer rules (devlens.toml)")
+    console.print("  rails: end-of-life versions, fat controllers and models, complex actions")
+    console.print("  diagram: Mermaid and Graphviz architecture diagrams")
+    console.print("Next: duplication.")

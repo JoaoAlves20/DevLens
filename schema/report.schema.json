@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.4.json",
+  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.5.json",
   "$defs": {
     "Architecture": {
       "additionalProperties": false,
@@ -34,6 +34,135 @@
         "cycles"
       ],
       "title": "Architecture",
+      "type": "object"
+    },
+    "ComplexActionThresholds": {
+      "additionalProperties": false,
+      "description": "``rails.complex-action`` above this complexity (D-074).",
+      "properties": {
+        "low": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Low",
+          "type": "integer"
+        }
+      },
+      "title": "ComplexActionThresholds",
+      "type": "object"
+    },
+    "ComplexFunctionThresholds": {
+      "additionalProperties": false,
+      "description": "``code.complex-function`` above these complexities (D-068).",
+      "properties": {
+        "medium": {
+          "default": 20,
+          "minimum": 1,
+          "title": "Medium",
+          "type": "integer"
+        },
+        "high": {
+          "default": 40,
+          "minimum": 1,
+          "title": "High",
+          "type": "integer"
+        }
+      },
+      "title": "ComplexFunctionThresholds",
+      "type": "object"
+    },
+    "Configuration": {
+      "additionalProperties": false,
+      "description": "What the analysis was configured with (schema 1.5, D-071).",
+      "properties": {
+        "origin": {
+          "enum": [
+            "default",
+            "repository",
+            "option"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "thresholds": {
+          "$ref": "#/$defs/Thresholds",
+          "default": {
+            "large_file": {
+              "low": 500,
+              "medium": 1000
+            },
+            "god_module": {
+              "fan_in": 10,
+              "fan_out": 10
+            },
+            "complex_function": {
+              "high": 40,
+              "medium": 20
+            },
+            "complex_action": {
+              "low": 10
+            },
+            "fat_controller": {
+              "low": {
+                "lines": 200,
+                "methods": 20
+              },
+              "medium": {
+                "lines": 400,
+                "methods": 40
+              }
+            },
+            "fat_model": {
+              "low": {
+                "lines": 300,
+                "methods": 30
+              },
+              "medium": {
+                "lines": 600,
+                "methods": 60
+              }
+            }
+          }
+        },
+        "layers": {
+          "items": {
+            "$ref": "#/$defs/Layer"
+          },
+          "title": "Layers",
+          "type": "array"
+        },
+        "layers_from": {
+          "anyOf": [
+            {
+              "enum": [
+                "config",
+                "rails"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Layers From"
+        }
+      },
+      "required": [
+        "origin"
+      ],
+      "title": "Configuration",
       "type": "object"
     },
     "Cycle": {
@@ -91,6 +220,18 @@
         "manifest": {
           "title": "Manifest",
           "type": "string"
+        },
+        "locked": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locked"
         }
       },
       "required": [
@@ -226,6 +367,24 @@
         "kind"
       ],
       "title": "ExternalImport",
+      "type": "object"
+    },
+    "FatClassThresholds": {
+      "additionalProperties": false,
+      "description": "``rails.fat-controller`` / ``rails.fat-model`` above these sizes (D-073).",
+      "properties": {
+        "low": {
+          "$ref": "#/$defs/SizeLimits"
+        },
+        "medium": {
+          "$ref": "#/$defs/SizeLimits"
+        }
+      },
+      "required": [
+        "low",
+        "medium"
+      ],
+      "title": "FatClassThresholds",
       "type": "object"
     },
     "FileEntry": {
@@ -508,6 +667,26 @@
       "title": "Function",
       "type": "object"
     },
+    "GodModuleThresholds": {
+      "additionalProperties": false,
+      "description": "``architecture.god-module`` from these fan-in *and* fan-out (D-067).",
+      "properties": {
+        "fan_in": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Fan In",
+          "type": "integer"
+        },
+        "fan_out": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Fan Out",
+          "type": "integer"
+        }
+      },
+      "title": "GodModuleThresholds",
+      "type": "object"
+    },
     "Graph": {
       "additionalProperties": false,
       "description": "Day 5: who imports whom (D-049).",
@@ -663,6 +842,51 @@
       "title": "LanguageType",
       "type": "string"
     },
+    "LargeFileThresholds": {
+      "additionalProperties": false,
+      "description": "``structure.large-file`` from this many code lines (D-039).",
+      "properties": {
+        "low": {
+          "default": 500,
+          "minimum": 1,
+          "title": "Low",
+          "type": "integer"
+        },
+        "medium": {
+          "default": 1000,
+          "minimum": 1,
+          "title": "Medium",
+          "type": "integer"
+        }
+      },
+      "title": "LargeFileThresholds",
+      "type": "object"
+    },
+    "Layer": {
+      "additionalProperties": false,
+      "description": "One layer of the architecture (D-069). Layers are listed top first: a layer may import\nthe ones below it, never the ones above.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "paths": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Paths",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "paths"
+      ],
+      "title": "Layer",
+      "type": "object"
+    },
     "Limits": {
       "additionalProperties": false,
       "description": "Ingestion limits in effect for this analysis (ADR 0006, D-034).",
@@ -802,6 +1026,28 @@
       ],
       "title": "Severity",
       "type": "string"
+    },
+    "SizeLimits": {
+      "additionalProperties": false,
+      "description": "``lines`` code lines or ``methods`` methods: a class above either one is reported.",
+      "properties": {
+        "lines": {
+          "minimum": 1,
+          "title": "Lines",
+          "type": "integer"
+        },
+        "methods": {
+          "minimum": 1,
+          "title": "Methods",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lines",
+        "methods"
+      ],
+      "title": "SizeLimits",
+      "type": "object"
     },
     "SkipReason": {
       "description": "Why something in the repository was not read at all (ADR 0006).",
@@ -1021,6 +1267,67 @@
       "title": "TechnologyCategory",
       "type": "string"
     },
+    "Thresholds": {
+      "additionalProperties": false,
+      "description": "When a rule reports a finding; every value can be set in ``devlens.toml`` (D-071).",
+      "properties": {
+        "large_file": {
+          "$ref": "#/$defs/LargeFileThresholds",
+          "default": {
+            "low": 500,
+            "medium": 1000
+          }
+        },
+        "god_module": {
+          "$ref": "#/$defs/GodModuleThresholds",
+          "default": {
+            "fan_in": 10,
+            "fan_out": 10
+          }
+        },
+        "complex_function": {
+          "$ref": "#/$defs/ComplexFunctionThresholds",
+          "default": {
+            "medium": 20,
+            "high": 40
+          }
+        },
+        "complex_action": {
+          "$ref": "#/$defs/ComplexActionThresholds",
+          "default": {
+            "low": 10
+          }
+        },
+        "fat_controller": {
+          "$ref": "#/$defs/FatClassThresholds",
+          "default": {
+            "low": {
+              "lines": 200,
+              "methods": 20
+            },
+            "medium": {
+              "lines": 400,
+              "methods": 40
+            }
+          }
+        },
+        "fat_model": {
+          "$ref": "#/$defs/FatClassThresholds",
+          "default": {
+            "low": {
+              "lines": 300,
+              "methods": 30
+            },
+            "medium": {
+              "lines": 600,
+              "methods": 60
+            }
+          }
+        }
+      },
+      "title": "Thresholds",
+      "type": "object"
+    },
     "ToolInfo": {
       "additionalProperties": false,
       "properties": {
@@ -1073,8 +1380,8 @@
   "description": "The full result of ``devlens analyze``.",
   "properties": {
     "schema_version": {
-      "const": "1.4",
-      "default": "1.4",
+      "const": "1.5",
+      "default": "1.5",
       "title": "Schema Version",
       "type": "string"
     },
@@ -1146,6 +1453,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/Architecture"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "configuration": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Configuration"
         },
         {
           "type": "null"

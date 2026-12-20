@@ -30,7 +30,10 @@ input always gives the same report. Nothing from the analyzed repository is ever
 | **Import graph** | Which file imports which, for **Python**, **JavaScript / TypeScript** and **Ruby / Rails**, plus every external import classified as standard library, third-party (a declared dependency) or unresolved |
 | **Functions** | Every function and method per file, with its lines, lines of code and cyclomatic complexity |
 | **Architecture** | Circular dependencies with their shortest circle, fan-in / fan-out and instability of every file and folder, and the **blast radius** of every file: how many files depend on it, directly or not, and how far away |
-| **Findings** | Cycles, god modules, overly complex functions, large files, missing hygiene items and lockfiles, manifests that cannot be read, each with a severity and a location |
+| **Layers** | Your architecture as layers in a [`devlens.toml`](docs/configuration.md) (controllers → services → models) and every import that goes up a layer; Rails applications get a minimal rule out of the box (models must not depend on controllers, helpers or views) |
+| **Rails** | Rails versions past their support (from `Gemfile.lock`), fat controllers and models, controller actions with too much logic |
+| **Diagrams** | `devlens diagram`: the architecture as Mermaid or Graphviz, folders and the imports between them, with cycles, layers and violations highlighted |
+| **Findings** | Cycles, layer violations, god modules, overly complex functions, Rails problems, large files, missing hygiene items and lockfiles, manifests that cannot be read, each with a severity and a location. Every threshold can be changed in `devlens.toml` |
 
 The terminal shows a summary; `--format json` gives the full report, described in
 [docs/report-format.md](docs/report-format.md) and validated by a
@@ -66,10 +69,6 @@ devlens --version
 The package is called `devlens-analyzer` on PyPI because `devlens` was already taken
 ([D-041](DECISIONS.md)); the command is `devlens`.
 
-> **Version note:** the release on PyPI is 0.1.0 (structure and stack). The import graph, the
-> functions and the architecture metrics arrive on PyPI with 0.2.0; to use them now, install from GitHub:
-> `pipx install git+https://github.com/JoaoAlves20/DevLens`.
-
 ## Usage
 
 ```bash
@@ -78,6 +77,9 @@ devlens analyze https://gitlab.com/group/repo   # any public https:// Git URL
 devlens analyze ./my-project                    # a local folder
 devlens analyze ./my-project -o report.json     # the full report saved as JSON
 devlens analyze owner/repo --format json | jq . # JSON on stdout (progress goes to stderr)
+devlens analyze ./my-project -c rules.toml      # your own configuration instead of the repo's
+devlens diagram owner/repo                      # the architecture as a Mermaid diagram
+devlens diagram report.json -f dot -o arch.dot  # Graphviz, from a saved report
 devlens info                                    # what this version analyzes
 ```
 
@@ -89,6 +91,11 @@ devlens info                                    # what this version analyzes
 | `--max-files` | `50000` | Most files accepted |
 | `--max-file-size` | `1MB` | Larger files are listed but not parsed |
 | `--timeout` | `300` | Seconds allowed for cloning |
+| `-c`, `--config` | | A `devlens.toml` to use instead of the repository's own ([configuration](docs/configuration.md)) |
+
+`devlens diagram` takes the same options, plus `--format mermaid|dot`, `--depth N` (folder
+levels; by default the folders with the most imports are opened while the diagram fits 30
+nodes) and `-o file`.
 
 **Safe by design** ([ADR 0006](docs/adr/0006-safe-repository-ingestion.md)):
 - Remote repositories are cloned shallowly into a temporary folder that is deleted afterwards.
@@ -166,15 +173,47 @@ An excerpt of the JSON report of the same repository:
 }
 ```
 
+The architecture of DevLens itself, drawn by `devlens diagram JoaoAlves20/DevLens` (GitHub
+renders Mermaid; red arrows close a cycle, dashed orange ones break a layer rule):
+
+```mermaid
+flowchart TB
+  n0["scripts<br/><small>2 files</small>"]
+  n1["src/devlens<br/><small>7 files</small>"]
+  n2["src/devlens/architecture<br/><small>1 file</small>"]
+  n3["src/devlens/code<br/><small>7 files</small>"]
+  n4["src/devlens/ingest<br/><small>4 files</small>"]
+  n5["src/devlens/stack<br/><small>3 files</small>"]
+  n6["src/devlens/structure<br/><small>5 files</small>"]
+  n7["tests<br/><small>20 files</small>"]
+  n0 -->|2| n1
+  n1 -->|1| n2
+  n1 -->|1| n3
+  n1 -->|3| n4
+  n1 -->|1| n5
+  n1 -->|1| n6
+  n2 -->|1| n1
+  n2 -->|1| n3
+  n2 -->|1| n6
+  n3 -->|6| n1
+  n3 -->|5| n6
+  n4 -->|4| n1
+  n5 -->|3| n1
+  n6 -->|5| n1
+  n7 -->|19| n1
+  n7 -->|1| n2
+  n7 -->|11| n3
+  n7 -->|3| n4
+  n7 -->|2| n5
+  n7 -->|6| n6
+```
+
 ## Coming next
 
 | Area | What DevLens will report |
 |---|---|
-| **Layers** | Rules for which folders may import which (`devlens.toml`), and their violations |
-| **Rails** | Fat controllers and models, end-of-life Rails versions |
 | **History** | Churn, ownership and hotspots (files that change often and are complex), from Git history |
 | **Duplication** | Copy-pasted code, including clones with renamed identifiers |
-| **Diagrams** | Mermaid / Graphviz architecture diagrams |
 | **Dependencies** | Known vulnerabilities (OSV.dev), outdated packages, licenses |
 | **Report** | Health score, Markdown / HTML / SARIF reports |
 | **Web UI** | `devlens serve`: a local dashboard in a dark, graph-centric "HUD" style ([visual direction](docs/design/visual-direction.md)) with an interactive graph, treemap and dependency matrix |
@@ -219,7 +258,7 @@ one [milestone](https://github.com/JoaoAlves20/DevLens/milestones) per version.
 | Phase | Milestone | Content |
 |---|---|---|
 | 1. Engine and CLI | v0.1.0 ✅ | Safe ingestion, report contract, structure and technology detection |
-| | v0.2.0 | Import graphs (Python, JS/TS, Ruby/Zeitwerk) ✅, functions per file ✅, architecture metrics ✅, blast radius ✅, layer rules, diagrams |
+| | v0.2.0 ✅ | Import graphs (Python, JS/TS, Ruby/Zeitwerk), functions per file, architecture metrics, blast radius, layer and Rails rules, diagrams |
 | | v0.3.0 | Duplication, dependencies and vulnerabilities, churn / ownership / hotspots, health score, reports |
 | 2. Local web UI | v0.4.0 | `devlens serve`, HUD dashboard, interactive graph, treemap, matrix, findings explorer |
 | 3. Launch | v1.0.0 | GitHub Action, static demo |

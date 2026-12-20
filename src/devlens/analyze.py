@@ -10,18 +10,31 @@ import shutil
 import stat
 import sys
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from devlens import __version__
+from devlens import __version__, config
 from devlens.architecture import analyze_architecture
 from devlens.code import analyze_code
+from devlens.config import ConfigError, ConfigFile, LimitRequest
 from devlens.ingest import git
 from devlens.ingest.source import LocalSource, RemoteSource, parse_source
 from devlens.ingest.walker import walk
-from devlens.report import Limits, Report, Source, ToolInfo, Totals
+from devlens.rails import RAILS_LAYERS, analyze_rails, is_rails
+from devlens.report import (
+    Configuration,
+    Finding,
+    Limits,
+    Location,
+    Report,
+    Severity,
+    Source,
+    ToolInfo,
+    Totals,
+)
 from devlens.stack import analyze_stack
 from devlens.structure import analyze_structure
 
@@ -40,46 +53,114 @@ Progress = Callable[[str], None]
 
 def analyze(
     text: str,
-    limits: Limits = DEFAULT_LIMITS,
+    limits: Limits | None = None,
     *,
+    explicit: Collection[str] | None = None,
+    config_file: Path | None = None,
     progress: Progress | None = None,
     cwd: Path | None = None,
 ) -> Report:
-    """Analyze a local folder, an ``https://`` URL or a GitHub ``owner/repo``."""
+    """Analyze a local folder, an ``https://`` URL or a GitHub ``owner/repo``.
+
+    ``limits`` are the caller's; ``explicit`` names the ones it chose on purpose (command-line
+    options), which no file overrides; by default, all of them when ``limits`` is given.
+    ``config_file`` replaces the repository's own ``devlens.toml`` (D-071, D-077).
+    """
     say = progress or (lambda _message: None)
+    chosen = frozenset(explicit) if explicit is not None else frozenset()
+    if limits is not None and explicit is None:
+        chosen = frozenset(Limits.model_fields)
+    request = LimitRequest(values=limits or DEFAULT_LIMITS, explicit=chosen)
+    option: ConfigFile | None = None
+    if config_file is not None:
+        option = config.load(config_file)
+        request = LimitRequest(
+            values=request.with_file(option.limits, trusted=True), explicit=request.explicit
+        )
+    settings = _Settings(option=option, option_path=str(config_file) if config_file else None)
     source = parse_source(text, cwd=cwd)
 
     if isinstance(source, LocalSource):
         say(f"Reading {source.path}")
         return _analyze_dir(
-            source.path, Source(kind="local", location=str(source.path)), limits, say
+            source.path, Source(kind="local", location=str(source.path)), request, settings, say
         )
 
     assert isinstance(source, RemoteSource)
     with _temporary_dir() as workdir:
         checkout = workdir / "repo"
         say(f"Cloning {source.url}")
-        git.clone(source.url, checkout, timeout=limits.timeout_seconds)
-        return _analyze_dir(checkout, Source(kind="remote", location=source.url), limits, say)
+        git.clone(source.url, checkout, timeout=request.values.timeout_seconds)
+        return _analyze_dir(
+            checkout, Source(kind="remote", location=source.url), request, settings, say
+        )
 
 
-def _analyze_dir(root: Path, source: Source, limits: Limits, say: Progress) -> Report:
+@dataclass(frozen=True)
+class _Settings:
+    """The ``--config`` file, read before anything else, and its path as given."""
+
+    option: ConfigFile | None
+    option_path: str | None
+
+
+def _configure(
+    root: Path, request: LimitRequest, settings: _Settings
+) -> tuple[ConfigFile, Limits, Configuration, list[Finding]]:
+    """The file in effect: ``--config``, else the repository's ``devlens.toml`` (D-071)."""
+    if settings.option is not None:
+        configuration = Configuration(origin="option", path=settings.option_path)
+        return settings.option, request.values, configuration, []
+    found = config.repository_file(root)
+    if found is None:
+        return ConfigFile(), request.values, Configuration(origin="default"), []
+    try:
+        loaded = config.load(found, label=config.FILE_NAME)
+    except ConfigError as error:
+        finding = Finding(
+            rule_id="config.invalid",
+            severity=Severity.LOW,
+            message=f"{error}; the defaults were used",
+            location=Location(path=config.FILE_NAME),
+        )
+        return ConfigFile(), request.values, Configuration(origin="default"), [finding]
+    limits = request.with_file(loaded.limits, trusted=False)
+    return loaded, limits, Configuration(origin="repository", path=config.FILE_NAME), []
+
+
+def _analyze_dir(
+    root: Path, source: Source, request: LimitRequest, settings: _Settings, say: Progress
+) -> Report:
+    generated_at = datetime.now(UTC).replace(microsecond=0)
+    file, limits, configuration, config_findings = _configure(root, request, settings)
     # The root of a repository, or a folder inside one (D-059): its rules and commit apply.
     is_repo = (root / ".git").exists() or git.tracks_files(root)
     commit, branch = git.head_info(root) if is_repo else (None, None)
     say("Listing files")
     inventory = walk(root, limits, git.ignored_paths(root) if is_repo else frozenset())
     say("Counting lines")
-    files, structure, findings = analyze_structure(root, inventory.files)
+    files, structure, findings = analyze_structure(
+        root, inventory.files, file.thresholds.large_file
+    )
     say("Detecting technologies")
     stack, stack_findings = analyze_stack(root, files)
     say("Parsing code")
     files, graph = analyze_code(root, files, stack.dependencies)
+    # D-070: without layers in the file, the minimal Rails rule in a Rails application.
+    layers, layers_from = list(file.layers), "config" if file.layers else None
+    if not layers and is_rails(stack):
+        layers, layers_from = list(RAILS_LAYERS), "rails"
+    configuration = configuration.model_copy(
+        update={"thresholds": file.thresholds, "layers": layers, "layers_from": layers_from}
+    )
     say("Measuring architecture")
-    architecture, architecture_findings = analyze_architecture(files, graph)
+    architecture, architecture_findings = analyze_architecture(
+        files, graph, file.thresholds, layers
+    )
+    rails_findings = analyze_rails(root, files, stack, file.thresholds, generated_at.date())
     return Report(
         tool=ToolInfo(version=__version__),
-        generated_at=datetime.now(UTC).replace(microsecond=0),
+        generated_at=generated_at,
         source=source.model_copy(update={"commit": commit, "branch": branch}),
         limits=limits,
         totals=Totals(
@@ -93,7 +174,14 @@ def _analyze_dir(root: Path, source: Source, limits: Limits, say: Progress) -> R
         stack=stack,
         graph=graph,
         architecture=architecture,
-        findings=findings + stack_findings + architecture_findings,
+        configuration=configuration,
+        findings=[
+            *config_findings,
+            *findings,
+            *stack_findings,
+            *architecture_findings,
+            *rails_findings,
+        ],
     )
 
 

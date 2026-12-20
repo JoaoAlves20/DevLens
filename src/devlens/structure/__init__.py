@@ -14,6 +14,7 @@ from devlens.report import (
     Finding,
     LanguageStats,
     LanguageType,
+    LargeFileThresholds,
     LineCounts,
     Location,
     RankedFile,
@@ -29,13 +30,14 @@ LARGEST_FILES = 10
 #: Only code and markup are ranked and judged by size: a long JSON fixture or a long README
 #: is not a module that needs splitting (D-039).
 _RANKED_TYPES = frozenset({LanguageType.PROGRAMMING, LanguageType.MARKUP})
-#: D-039: code lines from which a file gets ``structure.large-file``.
-LARGE_FILE_LOW = 500
-LARGE_FILE_MEDIUM = 1000
+#: D-039: code lines from which a file gets ``structure.large-file`` (``devlens.toml`` can
+#: change them, D-071).
+LARGE_FILE_LOW = LargeFileThresholds().low
+LARGE_FILE_MEDIUM = LargeFileThresholds().medium
 
 
 def analyze_structure(
-    root: Path, files: Sequence[FileEntry]
+    root: Path, files: Sequence[FileEntry], thresholds: LargeFileThresholds | None = None
 ) -> tuple[list[FileEntry], Structure, list[Finding]]:
     """Enrich every file with language, origin and line counts, then summarize."""
     enriched = [_enrich(root, entry) for entry in files]
@@ -61,7 +63,11 @@ def analyze_structure(
         ],
         hygiene=hygiene,
     )
-    return enriched, structure, _large_files(code_files) + findings
+    return (
+        enriched,
+        structure,
+        _large_files(code_files, thresholds or LargeFileThresholds()) + findings,
+    )
 
 
 def _enrich(root: Path, entry: FileEntry) -> FileEntry:
@@ -147,13 +153,13 @@ def _directories(files: Sequence[FileEntry]) -> list[DirectoryStats]:
     ]
 
 
-def _large_files(authored: Sequence[FileEntry]) -> list[Finding]:
+def _large_files(authored: Sequence[FileEntry], thresholds: LargeFileThresholds) -> list[Finding]:
     findings = []
     for entry in authored:
         code = _code(entry)
-        if code < LARGE_FILE_LOW:
+        if code < thresholds.low:
             continue
-        severity = Severity.MEDIUM if code >= LARGE_FILE_MEDIUM else Severity.LOW
+        severity = Severity.MEDIUM if code >= thresholds.medium else Severity.LOW
         total = entry.lines.code + entry.lines.comment + entry.lines.blank if entry.lines else 0
         findings.append(
             Finding(

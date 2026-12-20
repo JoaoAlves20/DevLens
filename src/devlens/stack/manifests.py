@@ -198,6 +198,21 @@ def parse_gemfile(path: str, text: str) -> list[Dependency]:
     return deps
 
 
+#: ``    rails (8.1.4.1)``, ``    nokogiri (1.16.0-x86_64-linux)``: a resolved gem, 4 spaces in.
+_LOCKED_GEM = re.compile(r"^    ([^\s(]+) \(([^)\s]+)\)\s*$")
+
+
+def parse_gemfile_lock(text: str) -> dict[str, tuple[str, int]]:
+    """The version every gem resolved to, with its 1-based line (D-072). The platform suffix
+    is dropped (``1.16.0-x86_64-linux`` -> ``1.16.0``); the first entry of a gem wins."""
+    locked: dict[str, tuple[str, int]] = {}
+    for number, line in enumerate(text.splitlines(), start=1):
+        if match := _LOCKED_GEM.match(line):
+            version = match[2].split("-", 1)[0]
+            locked.setdefault(match[1], (version, number))
+    return locked
+
+
 _GEMSPEC_DEPENDENCY = re.compile(
     r"""^\s*\w+\.add_(runtime_|development_)?dependency\s*\(?\s*["']([^"']+)["'](.*)$"""
 )
