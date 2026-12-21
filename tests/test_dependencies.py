@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import threading
 from collections.abc import Mapping
 from email.message import Message
 from itertools import pairwise
@@ -15,7 +16,7 @@ from typer.testing import CliRunner
 
 from devlens.analyze import analyze
 from devlens.cli import app
-from devlens.dependencies import analyze_dependencies
+from devlens.dependencies import DependencyChecks, analyze_dependencies
 from devlens.dependencies.client import HttpClient, NetworkError
 from devlens.dependencies.osv import cvss3_score, find_vulnerabilities
 from devlens.dependencies.registries import latest_releases
@@ -451,6 +452,52 @@ def test_the_summary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert "deps.vulnerable" not in result.stdout
 
 
+def test_the_two_services_are_asked_at_the_same_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    both = threading.Barrier(2, timeout=10)
+
+    class Meeting(FakeClient):
+        """Each service answers only once the other one has been asked too."""
+
+        def get(self, url: str) -> Any:
+            both.wait()
+            return super().get(url)
+
+        def post(self, url: str, payload: Mapping[str, Any]) -> Any:
+            both.wait()
+            return super().post(url, payload)
+
+    use(monkeypatch, Meeting(pages={"/jinja2/json": {"info": {"version": "3.1.0"}}}))
+    said: list[str] = []
+    analysis, _ = DependencyChecks([dep("jinja2", "==2.11.2")], []).result(said.append)
+
+    assert analysis.vulnerabilities.status is CheckStatus.COMPLETE
+    assert analysis.packages[0].latest == "3.1.0"
+    assert set(said) <= {
+        "Checking known vulnerabilities (OSV.dev)",
+        "Looking up latest versions and licenses",
+    }
+
+
+def test_a_failed_analysis_stops_the_online_checks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cancelled: list[bool] = []
+
+    class Cancellable(FakeClient):
+        def cancel(self) -> None:
+            cancelled.append(True)
+
+    def fail(*_args: object) -> None:
+        raise KeyboardInterrupt
+
+    use(monkeypatch, Cancellable())
+    monkeypatch.setattr("devlens.analyze.analyze_code", fail)
+    (tmp_path / "requirements.txt").write_text("jinja2==2.11.2\n", encoding="utf-8")
+    with pytest.raises(KeyboardInterrupt):
+        analyze(str(tmp_path))
+    assert cancelled == [True]
+
+
 def test_diagrams_never_go_online(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     def fail() -> None:
         raise AssertionError("online")
@@ -531,6 +578,15 @@ def test_the_time_budget_is_shared() -> None:
     web.now = 5
     with pytest.raises(NetworkError, match="ran out"):
         client.get("https://pypi.org/y")
+
+
+def test_a_cancelled_client_asks_nothing_more() -> None:
+    web = Web(b"{}")
+    client = web.client()
+    client.cancel()
+    with pytest.raises(NetworkError):
+        client.get("https://pypi.org/x")
+    assert web.requests == []
 
 
 def test_rubygems_requests_are_spaced() -> None:

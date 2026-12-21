@@ -10,7 +10,7 @@ import shutil
 import stat
 import sys
 import tempfile
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -20,7 +20,7 @@ from devlens import __version__, config
 from devlens.architecture import analyze_architecture
 from devlens.code import analyze_code
 from devlens.config import ConfigError, ConfigFile, LimitRequest
-from devlens.dependencies import analyze_dependencies
+from devlens.dependencies import DependencyChecks
 from devlens.duplication import analyze_duplication
 from devlens.ingest import git
 from devlens.ingest.source import LocalSource, RemoteSource, parse_source
@@ -28,6 +28,7 @@ from devlens.ingest.walker import walk
 from devlens.rails import RAILS_LAYERS, analyze_rails, is_rails
 from devlens.report import (
     Configuration,
+    Dependency,
     Finding,
     Limits,
     Location,
@@ -38,7 +39,7 @@ from devlens.report import (
     Totals,
 )
 from devlens.stack import analyze_stack
-from devlens.stack.lockfiles import read_lockfiles
+from devlens.stack.lockfiles import Lockfile, read_lockfiles
 from devlens.structure import analyze_structure
 
 MB = 1024**2
@@ -155,25 +156,25 @@ def _analyze_dir(
     say("Detecting technologies")
     locks, lock_findings = read_lockfiles(root, files)
     stack, stack_findings = analyze_stack(root, files, locks)
-    say("Parsing code")
-    files, graph, tokens = analyze_code(root, files, stack.dependencies)
-    # D-070: without layers in the file, the minimal Rails rule in a Rails application.
-    layers, layers_from = list(file.layers), "config" if file.layers else None
-    if not layers and is_rails(stack):
-        layers, layers_from = list(RAILS_LAYERS), "rails"
-    configuration = configuration.model_copy(
-        update={"thresholds": file.thresholds, "layers": layers, "layers_from": layers_from}
-    )
-    say("Measuring architecture")
-    architecture, architecture_findings = analyze_architecture(
-        files, graph, file.thresholds, layers
-    )
-    say("Looking for duplicated code")
-    duplication, duplication_findings = analyze_duplication(tokens, file.thresholds.duplication)
-    rails_findings = analyze_rails(root, files, stack, file.thresholds, generated_at.date())
-    dependencies, dependency_findings = analyze_dependencies(
-        stack.dependencies, locks, offline=settings.offline, progress=say
-    )
+    # The online checks run while the code is analyzed, so the network costs little extra time.
+    with _dependency_checks(stack.dependencies, locks, offline=settings.offline) as checks:
+        say("Parsing code")
+        files, graph, tokens = analyze_code(root, files, stack.dependencies)
+        # D-070: without layers in the file, the minimal Rails rule in a Rails application.
+        layers, layers_from = list(file.layers), "config" if file.layers else None
+        if not layers and is_rails(stack):
+            layers, layers_from = list(RAILS_LAYERS), "rails"
+        configuration = configuration.model_copy(
+            update={"thresholds": file.thresholds, "layers": layers, "layers_from": layers_from}
+        )
+        say("Measuring architecture")
+        architecture, architecture_findings = analyze_architecture(
+            files, graph, file.thresholds, layers
+        )
+        say("Looking for duplicated code")
+        duplication, duplication_findings = analyze_duplication(tokens, file.thresholds.duplication)
+        rails_findings = analyze_rails(root, files, stack, file.thresholds, generated_at.date())
+        dependencies, dependency_findings = checks.result(say)
     return Report(
         tool=ToolInfo(version=__version__),
         generated_at=generated_at,
@@ -204,6 +205,19 @@ def _analyze_dir(
             *duplication_findings,
         ],
     )
+
+
+@contextmanager
+def _dependency_checks(
+    dependencies: Sequence[Dependency], locks: Sequence[Lockfile], *, offline: bool
+) -> Iterator[DependencyChecks]:
+    """Checks that stop asking when the rest of the analysis fails or is interrupted."""
+    checks = DependencyChecks(dependencies, locks, offline=offline)
+    try:
+        yield checks
+    except BaseException:
+        checks.cancel()
+        raise
 
 
 @contextmanager

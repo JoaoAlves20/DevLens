@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Callable, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 
 from devlens.dependencies.client import HttpClient
 from devlens.dependencies.osv import Key, find_vulnerabilities
@@ -34,6 +35,9 @@ from devlens.report import (
 )
 from devlens.stack.lockfiles import Lockfile, Origin, find_locked
 
+_Vulnerabilities = Future[tuple[dict[Key, list[Vulnerability]], Check]]
+_Releases = Future[tuple[dict[tuple[Ecosystem, str], Release], Check]]
+
 SUPPORTED = frozenset({Ecosystem.PYPI, Ecosystem.NPM, Ecosystem.RUBYGEMS})
 #: Names listed in one message; the report has all of them.
 MAX_LISTED = 5
@@ -52,54 +56,92 @@ _NPM_LOCAL = re.compile(r"^(workspace|file|link|portal):")
 _NPM_REMOTE = re.compile(r"^(?!npm:)[a-z+]+:|^[\w.-]+/[\w.-]+(#.*)?$", re.IGNORECASE)
 
 
-def analyze_dependencies(
-    dependencies: Sequence[Dependency],
-    locks: Sequence[Lockfile],
-    *,
-    offline: bool = False,
-    progress: Callable[[str], None] | None = None,
-) -> tuple[DependencyAnalysis, list[Finding]]:
-    say = progress or (lambda _message: None)
-    places, direct, unchecked = _collect(dependencies, locks)
-    keys = sorted(places, key=lambda k: (k[0].value, k[1], k[2]))
-    declared = sorted({(k[0], k[1]) for k in direct}, key=lambda n: (n[0].value, n[1]))
+class DependencyChecks:
+    """The dependency analysis, with its online part running while the caller does other work.
 
-    vulnerabilities: dict[Key, list[Vulnerability]] = {}
-    releases: dict[tuple[Ecosystem, str], Release] = {}
-    if offline:
-        checks = Check(status=CheckStatus.OFFLINE), Check(status=CheckStatus.OFFLINE)
-    elif not keys:  # nothing to ask, so nothing to connect to
-        checks = Check(status=CheckStatus.COMPLETE), Check(status=CheckStatus.COMPLETE)
-    else:
-        client = HttpClient()
-        say("Checking known vulnerabilities (OSV.dev)")
-        vulnerabilities, osv_check = find_vulnerabilities(client, keys)
-        say("Looking up latest versions and licenses")
-        releases, registry_check = latest_releases(client, declared)
-        checks = osv_check, registry_check
+    The online checks start when this is created; :meth:`result` waits for them. The two
+    services are asked at the same time.
+    """
 
-    packages = []
-    for key in keys:
-        ecosystem, name, version = key
-        release = releases.get((ecosystem, name)) if key in direct else None
-        latest = release.version if release else None
-        packages.append(
-            Package(
-                name=name,
-                ecosystem=ecosystem,
-                version=version,
-                direct=key in direct,
-                locations=places[key],
-                vulnerabilities=vulnerabilities.get(key, []),
-                latest=latest,
-                license=release.license if release else None,
-                update=update_kind(ecosystem, version, latest) if latest else None,
+    def __init__(
+        self,
+        dependencies: Sequence[Dependency],
+        locks: Sequence[Lockfile],
+        *,
+        offline: bool = False,
+    ) -> None:
+        self._places, self._direct, self._unchecked = _collect(dependencies, locks)
+        self._keys = sorted(self._places, key=lambda k: (k[0].value, k[1], k[2]))
+        self._online: tuple[HttpClient, _Vulnerabilities, _Releases] | None = None
+        # With nothing to ask there is nothing to connect to.
+        self._idle = CheckStatus.OFFLINE if offline else CheckStatus.COMPLETE
+        if self._keys and not offline:
+            declared = sorted(
+                {(k[0], k[1]) for k in self._direct}, key=lambda n: (n[0].value, n[1])
             )
+            client = HttpClient()
+            pool = ThreadPoolExecutor(2)
+            self._online = (
+                client,
+                pool.submit(find_vulnerabilities, client, self._keys),
+                pool.submit(latest_releases, client, declared),
+            )
+            pool.shutdown(wait=False)
+
+    def cancel(self) -> None:
+        """Stop asking: the analysis failed or was interrupted."""
+        if self._online:
+            self._online[0].cancel()
+
+    def result(
+        self, progress: Callable[[str], None] | None = None
+    ) -> tuple[DependencyAnalysis, list[Finding]]:
+        vulnerabilities: dict[Key, list[Vulnerability]] = {}
+        releases: dict[tuple[Ecosystem, str], Release] = {}
+        checks = Check(status=self._idle), Check(status=self._idle)
+        if self._online:
+            _client, asked_osv, asked_registries = self._online
+            if progress and not asked_osv.done():
+                progress("Checking known vulnerabilities (OSV.dev)")
+            vulnerabilities, osv_check = asked_osv.result()
+            if progress and not asked_registries.done():
+                progress("Looking up latest versions and licenses")
+            releases, registry_check = asked_registries.result()
+            checks = osv_check, registry_check
+
+        packages = []
+        for key in self._keys:
+            ecosystem, name, version = key
+            direct = key in self._direct
+            release = releases.get((ecosystem, name)) if direct else None
+            latest = release.version if release else None
+            packages.append(
+                Package(
+                    name=name,
+                    ecosystem=ecosystem,
+                    version=version,
+                    direct=direct,
+                    locations=self._places[key],
+                    vulnerabilities=vulnerabilities.get(key, []),
+                    latest=latest,
+                    license=release.license if release else None,
+                    update=update_kind(ecosystem, version, latest) if latest else None,
+                )
+            )
+        analysis = DependencyAnalysis(
+            vulnerabilities=checks[0],
+            registries=checks[1],
+            packages=packages,
+            unchecked=self._unchecked,
         )
-    analysis = DependencyAnalysis(
-        vulnerabilities=checks[0], registries=checks[1], packages=packages, unchecked=unchecked
-    )
-    return analysis, [*_vulnerable(packages), *_outdated(packages)]
+        return analysis, [*_vulnerable(packages), *_outdated(packages)]
+
+
+def analyze_dependencies(
+    dependencies: Sequence[Dependency], locks: Sequence[Lockfile], *, offline: bool = False
+) -> tuple[DependencyAnalysis, list[Finding]]:
+    """:class:`DependencyChecks` when there is nothing to do in the meantime."""
+    return DependencyChecks(dependencies, locks, offline=offline).result()
 
 
 def _collect(
@@ -245,4 +287,4 @@ def _listed(names: Sequence[str]) -> str:
     return ", ".join(names[:MAX_LISTED]) + (f" and {hidden} more" if hidden > 0 else "")
 
 
-__all__ = ["analyze_dependencies"]
+__all__ = ["DependencyChecks", "analyze_dependencies"]
