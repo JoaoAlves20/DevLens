@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "1.8"
+SCHEMA_VERSION = "1.9"
 
 #: Rule ids are grouped by area (D-032): ``structure.large-file``, ``architecture.cycle``.
 RULE_ID_PATTERN = r"^[a-z]+(\.[a-z0-9]+(-[a-z0-9]+)*)+$"
@@ -701,10 +701,46 @@ class Configuration(_Model):
     layers_from: Literal["config", "rails"] | None = None
 
 
+class Grade(StrEnum):
+    """The health score as a letter (D-099)."""
+
+    A = "A"
+    B = "B"
+    C = "C"
+    D = "D"
+    E = "E"
+
+
+HealthAreaId = Literal["architecture", "code", "dependencies", "duplication", "hygiene"]
+
+
+class HealthArea(_Model):
+    """One part of the health score."""
+
+    id: HealthAreaId
+    #: Its share of the health score when every area is measured, in percent.
+    weight: Annotated[int, Field(ge=1, le=100)]
+    #: ``None`` when it could not be measured (D-098).
+    score: Annotated[int, Field(ge=0, le=100)] | None
+    #: What the score comes from, or why there is none.
+    detail: str
+
+
+class Health(_Model):
+    """Day 13: how healthy the repository is, from 0 to 100 (docs/health-score.md)."""
+
+    #: The weighted mean of the measured areas; ``None`` when none but hygiene could be measured.
+    score: Annotated[int, Field(ge=0, le=100)] | None
+    grade: Grade | None
+    #: Some area is missing, so the score cannot be compared with a complete one.
+    partial: bool
+    areas: list[HealthArea]
+
+
 class Report(_Model):
     """The full result of ``devlens analyze``."""
 
-    schema_version: Literal["1.8"] = "1.8"
+    schema_version: Literal["1.9"] = "1.9"
     tool: ToolInfo
     generated_at: datetime
     source: Source
@@ -730,4 +766,6 @@ class Report(_Model):
     dependencies: DependencyAnalysis | None = None
     #: Added in schema 1.8 (Day 12); ``None`` outside a Git repository or with ``--history off``.
     history: History | None = None
+    #: Added in schema 1.9 (Day 13).
+    health: Health | None = None
     findings: list[Finding] = Field(default_factory=list)

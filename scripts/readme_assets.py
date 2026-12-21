@@ -2,10 +2,11 @@
 
     uv run --with pillow python scripts/readme_assets.py [owner/repo]
 
-Writes ``docs/images/summary.png`` (the whole terminal summary) and ``docs/images/demo.gif``
-(the command typed, its progress, then the summary scrolling by), and prints a short excerpt
-of the JSON report for the README. The terminal is drawn with Pillow, so nothing but a
-monospace font is needed (``--font`` / ``--bold-font``, Consolas by default on Windows).
+Writes ``docs/images/summary.png`` (the whole terminal summary), ``docs/images/demo.gif``
+(the command typed, its progress, then the summary scrolling by) and ``docs/images/report.png``
+(the top of the HTML report), and prints a short excerpt of the JSON report for the README. The
+terminal is drawn with Pillow, so nothing but a monospace font is needed (``--font`` /
+``--bold-font``, Consolas by default on Windows); the page needs Chrome or Edge (``--browser``).
 """
 
 from __future__ import annotations
@@ -13,7 +14,9 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -25,6 +28,7 @@ from rich.text import Text
 from devlens import cli
 from devlens.analyze import DEFAULT_LIMITS, analyze
 from devlens.report import Report
+from devlens.reports import render_html
 
 ROOT = Path(__file__).resolve().parent.parent
 IMAGES = ROOT / "docs" / "images"
@@ -189,11 +193,37 @@ def _without_names(report: Report) -> Report:
     return Report.model_validate(data)
 
 
+def _screenshot(report: Report, browser: str) -> None:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        page = Path(folder) / "report.html"
+        page.write_text(render_html(report), encoding="utf-8", newline="\n")
+        subprocess.run(
+            [
+                browser,
+                "--headless=new",
+                "--disable-gpu",
+                "--hide-scrollbars",
+                f"--user-data-dir={folder}/profile",
+                "--window-size=1200,900",
+                f"--screenshot={IMAGES / 'report.png'}",
+                page.as_uri(),
+            ],
+            check=True,
+            capture_output=True,
+            timeout=60,
+        )
+    image = Image.open(IMAGES / "report.png").convert("RGB")
+    image.quantize(256, dither=Image.Dither.NONE).save(IMAGES / "report.png", optimize=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("source", nargs="?", default="lobsters/lobsters")
     parser.add_argument("--font", default="C:/Windows/Fonts/consola.ttf")
     parser.add_argument("--bold-font", default="C:/Windows/Fonts/consolab.ttf")
+    parser.add_argument(
+        "--browser", default="C:/Program Files/Google/Chrome/Application/chrome.exe"
+    )
     args = parser.parse_args()
 
     steps: list[str] = []
@@ -201,6 +231,7 @@ def main() -> None:
     summary = _summary_lines(report)
     IMAGES.mkdir(parents=True, exist_ok=True)
 
+    _screenshot(report, args.browser)
     terminal = Terminal(args.font, args.bold_font, 15)
     command = f"devlens analyze {args.source}"
     full = [Text(PROMPT, style="bold green") + Text(command), *summary]
@@ -236,7 +267,7 @@ def main() -> None:
         },
     }
     sys.stdout.write(json.dumps(excerpt, indent=2, ensure_ascii=False) + "\n")
-    for name in ("summary.png", "demo.gif"):
+    for name in ("summary.png", "demo.gif", "report.png"):
         print(f"{name}: {(IMAGES / name).stat().st_size // 1024} KB", file=sys.stderr)
 
 

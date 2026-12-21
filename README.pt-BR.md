@@ -37,10 +37,13 @@ mesmo relatório (só as checagens online das dependências acompanham o que é 
 | **Duplicação** | Código copiado em Python, JavaScript / TypeScript e Ruby, mesmo com os identificadores renomeados: quanto do código se repete, e cada grupo de cópias com todos os lugares |
 | **Dependências** | As versões exatas de `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `uv.lock`, `poetry.lock` e `Gemfile.lock`: vulnerabilidades conhecidas ([OSV.dev](https://osv.dev)) de pacotes diretos e transitivos com a versão que corrige, o quanto os diretos estão atrasados e as licenças deles. O que não dá para checar é listado |
 | **Histórico do Git** | Quantas vezes cada arquivo mudou no último ano, quem mudou, e os **pontos críticos** (hotspots): arquivos que mudam muito e são complexos, onde refatorar rende mais. Só nomes, nunca e-mails |
+| **Nota de saúde** | Uma nota de 0 a 100 e um conceito, a partir de cinco áreas (arquitetura, código, dependências, duplicação, higiene), com [fórmula pública](docs/health-score.md) (em inglês). O que não pôde ser medido é avisado, nunca contado como saudável |
+| **Relatórios** | Uma página web num arquivo só, um resumo em Markdown para pull requests, SARIF para o code scanning do GitHub e editores, e JSON |
 | **Achados** | Pacotes vulneráveis e desatualizados, pontos críticos, ciclos, violações de camadas, "god modules", funções complexas demais, código duplicado, problemas de Rails, arquivos grandes, itens de higiene e lockfiles ausentes, manifestos que não podem ser lidos, cada um com severidade e localização. Todos os limites podem ser mudados no `devlens.toml` |
 
-O terminal mostra um resumo; `--format json` gera o relatório completo, descrito em
-[docs/report-format.md](docs/report-format.md) (em inglês) e validado por um
+O terminal mostra um resumo; `-o relatorio.html` grava uma página com tudo e
+`-o relatorio.json` os dados completos, descritos em
+[docs/report-format.md](docs/report-format.md) (em inglês) e validados por um
 [JSON Schema](schema/report.schema.json).
 
 ### Números que você pode conferir
@@ -80,7 +83,8 @@ O pacote se chama `devlens-analyzer` no PyPI porque `devlens` já estava em uso
 devlens analyze dono/repo                       # um repositório do GitHub: resumo no terminal
 devlens analyze https://gitlab.com/grupo/repo   # qualquer URL Git https:// pública
 devlens analyze ./meu-projeto                   # uma pasta local
-devlens analyze ./meu-projeto -o relatorio.json # o relatório completo salvo em JSON
+devlens analyze ./meu-projeto -o relatorio.html # uma página para abrir no navegador
+devlens analyze . -o dados.json -o resumo.md    # vários formatos numa análise só
 devlens analyze dono/repo --format json | jq .  # JSON na saída padrão (o progresso vai para o stderr)
 devlens analyze ./meu-projeto --offline         # sem checagem online das dependências
 devlens analyze owner/repo --history 90         # só os últimos 90 dias do histórico do Git
@@ -92,8 +96,8 @@ devlens info                                    # o que esta versão analisa
 
 | Opção | Padrão | Significado |
 |---|---|---|
-| `-f`, `--format` | `text` | `text`: resumo no terminal; `json`: o relatório completo |
-| `-o`, `--output` | | Grava o relatório num arquivo (o formato vem da extensão) |
+| `-f`, `--format` | `text` | `text`: resumo no terminal; `json`: o relatório completo; `html`: uma página; `markdown`: um resumo curto; `sarif`: os achados |
+| `-o`, `--output` | | Grava o relatório num arquivo `.json`, `.html`, `.md` ou `.sarif`; pode ser repetida |
 | `--max-size` | `500MB` | Maior repositório aceito |
 | `--max-files` | `50000` | Máximo de arquivos aceitos |
 | `--max-file-size` | `1MB` | Arquivos maiores são listados, mas não analisados |
@@ -116,6 +120,10 @@ nós) e `-o arquivo`.
 - As checagens de dependências enviam nomes e versões de pacotes, e nada mais, para OSV.dev, PyPI, npm e RubyGems. Pacotes que o lockfile situa num registro privado não são enviados; `pnpm-lock.yaml`, arquivos `yarn.lock` recentes e manifestos em geral não dizem o registro, então, com pacotes privados neles, use `--offline`, que não envia nada.
 
 ## Como ficam os resultados
+
+O relatório em HTML de `lobsters/lobsters`:
+
+![Relatório em HTML de lobsters/lobsters](docs/images/report.png)
 
 <details>
 <summary>O resumo completo no terminal de <code>devlens analyze lobsters/lobsters</code></summary>
@@ -239,8 +247,6 @@ flowchart TB
 
 | Área | O que o DevLens vai reportar |
 |---|---|
-| **Histórico** | Churn, autoria e hotspots (arquivos que mudam muito e são complexos), a partir do histórico do Git |
-| **Relatório** | Nota de saúde, relatórios em Markdown / HTML / SARIF |
 | **Interface web** | `devlens serve`: um painel local no estilo "HUD" escuro, centrado no grafo ([direção visual](docs/design/visual-direction.md)), com grafo interativo, treemap e matriz de dependências |
 | **CI** | Uma GitHub Action que comenta nos pull requests a variação da nota de saúde |
 

@@ -1,17 +1,17 @@
 # Report format
 
 `devlens analyze ... --format json` produces one JSON document: the **report contract**
-([D-022](../DECISIONS.md)). The CLI, the web UI, the GitHub Action and the SARIF export
-all read this same structure.
+([D-022](../DECISIONS.md)). The CLI, the web UI, the GitHub Action and the
+[HTML, Markdown and SARIF reports](#other-formats) all read this same structure.
 
 - Models: [`src/devlens/report.py`](../src/devlens/report.py)
 - JSON Schema: [`schema/report.schema.json`](../schema/report.schema.json)
-- Current `schema_version`: **1.8** (1.1 added `structure` and the `language`, `origin`
+- Current `schema_version`: **1.9** (1.1 added `structure` and the `language`, `origin`
   and `lines` of each file; 1.2 added `stack`; 1.3 added `graph`, the `functions` of each
   file and the `gitignored` skip reason; 1.4 added `architecture` and the `type_only` flag of
   each import; 1.5 added `configuration` and the `locked` version of each dependency; 1.6 added
   `duplication` and the `related` places of each finding; 1.7 added `dependencies`;
-  1.8 added `history`)
+  1.8 added `history`; 1.9 added `health`)
 
 ## Versioning
 
@@ -42,6 +42,7 @@ Consumers should check `schema_version` and accept any `1.x` version.
 | `duplication` | Repeated code: how much, and every group of copies (see below) |
 | `dependencies` | Exact versions in use, known vulnerabilities, updates and licenses (see below) |
 | `history` | Changes and authors of every file, and the hotspots, from the Git history (see below) |
+| `health` | The health score and the five areas it comes from (see below) |
 | `findings` | Problems and observations (see below) |
 
 Paths are always relative to the repository root and use `/`, on every operating system.
@@ -486,6 +487,32 @@ when the source is not a Git repository or with `--history off`.
 | `files[].top_authors` | At most three, by commits; `share` is of the commits of the file. Names only, never e-mail addresses (D-093) |
 | `hotspots` | Every file with functions that changed: `score` is `commits` × `max_complexity`, highest first (D-092) |
 
+## Health
+
+```json
+{
+  "score": 57,
+  "grade": "D",
+  "partial": false,
+  "areas": [
+    { "id": "architecture", "weight": 25, "score": 52,
+      "detail": "9 findings worth 32 points in 32,849 lines of program and markup code" }
+  ]
+}
+```
+
+| Field | Description |
+|---|---|
+| `score` | From 0 to 100: the weighted mean of the areas that have a score, rounded; `null` when none but `hygiene` has one |
+| `grade` | `A` from 90, `B` from 80, `C` from 65, `D` from 50, `E` below; `null` without a score |
+| `partial` | `true` when some area has no score: do not compare it with a complete one |
+| `areas[].id` | `architecture`, `code`, `dependencies`, `duplication` or `hygiene` |
+| `areas[].weight` | Its share of the score when every area is measured, in percent |
+| `areas[].score` | From 0 to 100; `null` when it could not be measured |
+| `areas[].detail` | What the score comes from, or why there is none |
+
+The formula of each area is in [health-score.md](health-score.md).
+
 ## Findings
 
 ```json
@@ -530,3 +557,32 @@ when the source is not a Git repository or with `--history off`.
 | `config.invalid` | `low` | The analyzed repository's `devlens.toml` cannot be used; the defaults were used (D-071) |
 
 Every threshold can be changed in `devlens.toml` ([configuration guide](configuration.md)).
+
+## Other formats
+
+All of them are made from the JSON report. `-o` picks the format by the extension, and can be
+repeated: `devlens analyze . -o report.html -o report.sarif` analyzes once.
+
+| Format | File | What it has |
+|---|---|---|
+| `html` | `.html`, `.htm` | One page with the score, the tables and every finding, with filters. Nothing is loaded from the internet, so it can be opened offline, attached or published as it is |
+| `markdown` | `.md`, `.markdown` | A summary for a comment: score, areas, main numbers and the ten most severe findings |
+| `sarif` | `.sarif` | [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html): every finding, for GitHub code scanning and editors |
+
+- Reports of remote repositories on GitHub and GitLab link each file to the analyzed commit.
+- HTML and Markdown show a local folder by its name; the JSON report has its full path.
+- The HTML report names the main author of each hotspot, as the JSON report does. Use
+  `--history off` for a report without people.
+- In SARIF, the severity of DevLens is in `properties.severity`, the health score in the
+  `properties` of the run, and findings about a missing file (`structure.missing-license`...)
+  point to the README, because GitHub needs a place for every result.
+
+To see the findings in the *Security* tab of a repository on GitHub:
+
+```yaml
+- run: devlens analyze . -o devlens.sarif
+- uses: github/codeql-action/upload-sarif@v4   # needs the permission security-events: write
+  with:
+    sarif_file: devlens.sarif
+    category: devlens
+```

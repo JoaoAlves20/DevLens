@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.8.json",
+  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.9.json",
   "$defs": {
     "Architecture": {
       "additionalProperties": false,
@@ -947,6 +947,18 @@
       "title": "GodModuleThresholds",
       "type": "object"
     },
+    "Grade": {
+      "description": "The health score as a letter (D-099).",
+      "enum": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E"
+      ],
+      "title": "Grade",
+      "type": "string"
+    },
     "Graph": {
       "additionalProperties": false,
       "description": "Day 5: who imports whom (D-049).",
@@ -979,6 +991,102 @@
         "external"
       ],
       "title": "Graph",
+      "type": "object"
+    },
+    "Health": {
+      "additionalProperties": false,
+      "description": "Day 13: how healthy the repository is, from 0 to 100 (docs/health-score.md).",
+      "properties": {
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "grade": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Grade"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partial": {
+          "title": "Partial",
+          "type": "boolean"
+        },
+        "areas": {
+          "items": {
+            "$ref": "#/$defs/HealthArea"
+          },
+          "title": "Areas",
+          "type": "array"
+        }
+      },
+      "required": [
+        "score",
+        "grade",
+        "partial",
+        "areas"
+      ],
+      "title": "Health",
+      "type": "object"
+    },
+    "HealthArea": {
+      "additionalProperties": false,
+      "description": "One part of the health score.",
+      "properties": {
+        "id": {
+          "enum": [
+            "architecture",
+            "code",
+            "dependencies",
+            "duplication",
+            "hygiene"
+          ],
+          "title": "Id",
+          "type": "string"
+        },
+        "weight": {
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Weight",
+          "type": "integer"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "weight",
+        "score",
+        "detail"
+      ],
+      "title": "HealthArea",
       "type": "object"
     },
     "History": {
@@ -2012,8 +2120,8 @@
   "description": "The full result of ``devlens analyze``.",
   "properties": {
     "schema_version": {
-      "const": "1.8",
-      "default": "1.8",
+      "const": "1.9",
+      "default": "1.9",
       "title": "Schema Version",
       "type": "string"
     },
@@ -2129,6 +2237,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/History"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "health": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Health"
         },
         {
           "type": "null"

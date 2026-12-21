@@ -1,12 +1,13 @@
 """Command-line entry point (a thin adapter over :mod:`devlens.analyze`).
 
-Output rules (D-033): the human summary and the JSON report go to stdout; progress messages and
-errors go to stderr, so ``devlens analyze ... --format json | jq`` always receives clean JSON.
+Output rules (D-033): the summary and the reports go to stdout; progress messages and errors go
+to stderr, so ``devlens analyze ... --format json | jq`` always receives clean JSON.
 """
 
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable, Sequence
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -23,6 +24,7 @@ from devlens.analyze import DEFAULT_HISTORY, DEFAULT_LIMITS, MB, HistoryPeriod, 
 from devlens.config import parse_size as _parse_size
 from devlens.diagram import DiagramFormat, render
 from devlens.errors import DevLensError
+from devlens.health import grade_of
 from devlens.report import (
     Architecture,
     Check,
@@ -34,6 +36,7 @@ from devlens.report import (
     FileEntry,
     FileStatus,
     Graph,
+    Health,
     History,
     HistoryStatus,
     HygieneStatus,
@@ -44,6 +47,7 @@ from devlens.report import (
     Structure,
     TechnologyCategory,
 )
+from devlens.reports import render_html, render_markdown, render_sarif
 
 app = typer.Typer(
     name="devlens",
@@ -60,6 +64,30 @@ err_console = Console(stderr=True)
 class OutputFormat(StrEnum):
     TEXT = "text"
     JSON = "json"
+    MARKDOWN = "markdown"
+    HTML = "html"
+    SARIF = "sarif"
+
+
+def _render_json(report: Report) -> str:
+    return report.model_dump_json(indent=2) + "\n"
+
+
+_RENDERERS: dict[OutputFormat, Callable[[Report], str]] = {
+    OutputFormat.JSON: _render_json,
+    OutputFormat.MARKDOWN: render_markdown,
+    OutputFormat.HTML: render_html,
+    OutputFormat.SARIF: render_sarif,
+}
+#: The format of each file name (D-103).
+_EXTENSIONS = {
+    ".json": OutputFormat.JSON,
+    ".md": OutputFormat.MARKDOWN,
+    ".markdown": OutputFormat.MARKDOWN,
+    ".html": OutputFormat.HTML,
+    ".htm": OutputFormat.HTML,
+    ".sarif": OutputFormat.SARIF,
+}
 
 
 def parse_size(text: str) -> int:
@@ -197,16 +225,23 @@ def analyze_command(
         typer.Option(
             "--format",
             "-f",
-            help="text: summary in the terminal (default). json: the full report.",
+            help=(
+                "text: summary in the terminal (default). json: the full report. html: one page "
+                "to open in a browser. markdown: a short summary. sarif: the findings, for "
+                "GitHub code scanning and editors."
+            ),
             case_sensitive=False,
         ),
     ] = None,
     output: Annotated[
-        Path | None,
+        list[Path] | None,
         typer.Option(
             "--output",
             "-o",
-            help="Write the report to this file; the format comes from its extension.",
+            help=(
+                "Write the report to this file (.json, .html, .md or .sarif). Repeat it for "
+                "more formats of the same analysis."
+            ),
             dir_okay=False,
         ),
     ] = None,
@@ -238,7 +273,7 @@ def analyze_command(
     max_file_size: MaxFileSizeOption = None,
 ) -> None:
     """Analyze a repository and print a summary or write the report."""
-    fmt = _resolve_format(output_format, output)
+    outputs = _resolve_outputs(output_format, output or [])
     report = _run(
         source,
         config_file,
@@ -250,16 +285,15 @@ def analyze_command(
         history=parse_history(history),
     )
 
-    if fmt is OutputFormat.JSON:
-        payload = report.model_dump_json(indent=2) + "\n"
-        if output:
-            output.write_text(payload, encoding="utf-8", newline="\n")
-            err_console.print(f"Report written to [bold]{output}[/bold]")
-        else:
-            # Bytes, so the JSON stays UTF-8 whatever the console encoding (cp1252 on Windows).
-            typer.echo(payload.encode("utf-8"), nl=False)
-        return
-    _print_summary(report)
+    if outputs:
+        for path, fmt in outputs:
+            path.write_text(_RENDERERS[fmt](report), encoding="utf-8", newline="\n")
+            err_console.print(f"Report written to [bold]{escape(str(path))}[/bold]")
+    elif output_format in (None, OutputFormat.TEXT):
+        _print_summary(report)
+    else:
+        # Bytes, so the report stays UTF-8 whatever the console encoding (cp1252 on Windows).
+        typer.echo(_RENDERERS[output_format](report).encode("utf-8"), nl=False)
 
 
 @app.command("diagram")
@@ -335,18 +369,29 @@ def _load_report(path: Path) -> Report:
         raise typer.Exit(1) from None
 
 
-def _resolve_format(chosen: OutputFormat | None, output: Path | None) -> OutputFormat:
-    if output is None:
-        return chosen or OutputFormat.TEXT
-    if chosen is OutputFormat.TEXT:
+def _resolve_outputs(
+    chosen: OutputFormat | None, outputs: Sequence[Path]
+) -> list[tuple[Path, OutputFormat]]:
+    """The format of each file, checked before the analysis: it can take a minute."""
+    if outputs and chosen is OutputFormat.TEXT:
         raise typer.BadParameter(
             "The text summary cannot be written to a file.", param_hint="--format"
         )
-    if chosen is None and output.suffix.lower() != ".json":
+    if len(outputs) > 1 and chosen is not None:
         raise typer.BadParameter(
-            "Use a .json file name, or choose the format with --format.", param_hint="--output"
+            "With more than one file, the formats come from the file names.", param_hint="--format"
         )
-    return OutputFormat.JSON
+    resolved = []
+    for path in outputs:
+        fmt = chosen or _EXTENSIONS.get(path.suffix.lower())
+        if fmt is None:
+            raise typer.BadParameter(
+                f"{path.name}: use a .json, .html, .md or .sarif file name, or choose the "
+                "format with --format.",
+                param_hint="--output",
+            )
+        resolved.append((path, fmt))
+    return resolved
 
 
 def _print_summary(report: Report) -> None:
@@ -383,6 +428,8 @@ def _print_summary(report: Report) -> None:
 
     console.print(f"[bold]DevLens[/bold] {report.tool.version}")
     console.print(table)
+    if report.health:
+        _print_health(report.health)
     if report.stack and report.stack.technologies:
         _print_technologies(report.stack)
     if report.structure:
@@ -396,7 +443,36 @@ def _print_summary(report: Report) -> None:
     if report.history:
         _print_history(report.history)
     _print_findings(report)
-    console.print("\n[dim]Use --format json for the full report.[/dim]")
+    console.print("\n[dim]Use -o report.html for a page with everything, or -o report.json.[/dim]")
+
+
+_GRADE_STYLES = {"A": "green", "B": "green", "C": "yellow", "D": "yellow", "E": "red"}
+
+
+def _print_health(health: Health) -> None:
+    """Day 13: the score, what each area contributes and what was not measured."""
+    title = "[bold]Health score[/bold]  "
+    if health.score is None or health.grade is None:
+        title += "[yellow]not available[/yellow]: only the project hygiene could be measured"
+    else:
+        style = _GRADE_STYLES[health.grade.value]
+        title += f"[bold {style}]{health.score}/100 ({health.grade.value})[/bold {style}]"
+        if health.partial:
+            title += "  [yellow]partial: some areas were not measured[/yellow]"
+    grid = Table.grid(padding=(0, 2))
+    grid.add_column(style="bold")
+    grid.add_column(justify="right")
+    grid.add_column(style="dim", justify="right")
+    grid.add_column(style="dim")
+    for area in health.areas:
+        if area.score is None:
+            score = "[yellow]-[/yellow]"
+        else:
+            style = _GRADE_STYLES[grade_of(area.score).value]
+            score = f"[{style}]{area.score}[/{style}]"
+        grid.add_row(area.id.capitalize(), score, f"{area.weight}%", escape(area.detail))
+    console.print()
+    console.print(Group(title, grid))
 
 
 def _configuration(configuration: Configuration) -> str:
@@ -793,7 +869,7 @@ def _print_findings(report: Report) -> None:
             f"[dim]{escape(finding.message)}[/dim]"
         )
     if len(findings) > 10:
-        console.print(f"  [dim]... {len(findings) - 10} more in the JSON report[/dim]")
+        console.print(f"  [dim]... {len(findings) - 10} more in the HTML and JSON reports[/dim]")
 
 
 def _plural(count: int, word: str) -> str:
@@ -825,4 +901,6 @@ def info() -> None:
     console.print("  duplication: copied code, also with renamed identifiers")
     console.print("  dependencies: known vulnerabilities (OSV.dev), outdated packages, licenses")
     console.print("  history: changes per file, authors and hotspots from the Git history")
-    console.print("Next: health score and Markdown / HTML / SARIF reports.")
+    console.print("  health: a score from 0 to 100, from five areas")
+    console.print("Reports: JSON, HTML, Markdown and SARIF.")
+    console.print("Next: a cache by commit, then the local web UI (devlens serve).")

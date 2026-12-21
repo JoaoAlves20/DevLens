@@ -37,9 +37,12 @@ published; `--offline` skips them). Nothing from the analyzed repository is ever
 | **Duplication** | Copied code in Python, JavaScript / TypeScript and Ruby, also when the identifiers were renamed: how much of the code is repeated, and every group of copies with all its locations |
 | **Dependencies** | The exact versions in `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `uv.lock`, `poetry.lock` and `Gemfile.lock`: known vulnerabilities ([OSV.dev](https://osv.dev)) of direct and transitive packages with the version that fixes them, how far behind the direct ones are, and their licenses. What cannot be checked is listed |
 | **Git history** | How often each file changed in the last year, who changed it, and the **hotspots**: files that change a lot and are complex, where a refactoring pays off most. Names only, never e-mail addresses |
+| **Health score** | A score from 0 to 100 and a grade, from five areas (architecture, code, dependencies, duplication, hygiene), with a [public formula](docs/health-score.md). What could not be measured is said, never counted as healthy |
+| **Reports** | A web page in a single file, a Markdown summary for pull requests, SARIF for GitHub code scanning and editors, and JSON |
 | **Findings** | Vulnerable and outdated packages, hotspots, cycles, layer violations, god modules, overly complex functions, duplicated code, Rails problems, large files, missing hygiene items and lockfiles, manifests that cannot be read, each with a severity and a location. Every threshold can be changed in `devlens.toml` |
 
-The terminal shows a summary; `--format json` gives the full report, described in
+The terminal shows a summary; `-o report.html` writes a page with everything and
+`-o report.json` the full data, described in
 [docs/report-format.md](docs/report-format.md) and validated by a
 [JSON Schema](schema/report.schema.json).
 
@@ -79,7 +82,8 @@ The package is called `devlens-analyzer` on PyPI because `devlens` was already t
 devlens analyze owner/repo                      # a GitHub repository: summary in the terminal
 devlens analyze https://gitlab.com/group/repo   # any public https:// Git URL
 devlens analyze ./my-project                    # a local folder
-devlens analyze ./my-project -o report.json     # the full report saved as JSON
+devlens analyze ./my-project -o report.html     # a page to open in the browser
+devlens analyze . -o report.json -o report.md   # several formats from one analysis
 devlens analyze owner/repo --format json | jq . # JSON on stdout (progress goes to stderr)
 devlens analyze ./my-project --offline          # no online check of the dependencies
 devlens analyze owner/repo --history 90         # only the last 90 days of Git history
@@ -91,8 +95,8 @@ devlens info                                    # what this version analyzes
 
 | Option | Default | Meaning |
 |---|---|---|
-| `-f`, `--format` | `text` | `text`: summary in the terminal; `json`: the full report |
-| `-o`, `--output` | | Write the report to a file (the format comes from the extension) |
+| `-f`, `--format` | `text` | `text`: summary in the terminal; `json`: the full report; `html`: a page; `markdown`: a short summary; `sarif`: the findings |
+| `-o`, `--output` | | Write the report to a `.json`, `.html`, `.md` or `.sarif` file; can be repeated |
 | `--max-size` | `500MB` | Largest repository accepted |
 | `--max-files` | `50000` | Most files accepted |
 | `--max-file-size` | `1MB` | Larger files are listed but not parsed |
@@ -115,6 +119,10 @@ nodes) and `-o file`.
 - The dependency checks send package names and versions, and nothing else, to OSV.dev, PyPI, npm and RubyGems. Packages the lockfile places in a private registry are not sent; `pnpm-lock.yaml`, recent `yarn.lock` files and manifests usually do not say the registry, so with private packages there use `--offline`, which sends nothing.
 
 ## What the results look like
+
+The HTML report of `lobsters/lobsters`:
+
+![HTML report of lobsters/lobsters](docs/images/report.png)
 
 <details>
 <summary>The whole terminal summary of <code>devlens analyze lobsters/lobsters</code></summary>
@@ -237,8 +245,6 @@ flowchart TB
 
 | Area | What DevLens will report |
 |---|---|
-| **History** | Churn, ownership and hotspots (files that change often and are complex), from Git history |
-| **Report** | Health score, Markdown / HTML / SARIF reports |
 | **Web UI** | `devlens serve`: a local dashboard in a dark, graph-centric "HUD" style ([visual direction](docs/design/visual-direction.md)) with an interactive graph, treemap and dependency matrix |
 | **CI** | A GitHub Action that comments on pull requests with the change in health score |
 
