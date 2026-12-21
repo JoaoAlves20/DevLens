@@ -70,7 +70,30 @@ class DependencyChecks:
         *,
         offline: bool = False,
     ) -> None:
-        self._places, self._direct, self._unchecked = _collect(dependencies, locks)
+        self._start(*_collect(dependencies, locks), offline=offline)
+
+    @classmethod
+    def again(cls, analysis: DependencyAnalysis, *, offline: bool = False) -> DependencyChecks:
+        """The same packages of an earlier analysis, checked again."""
+        checks = cls.__new__(cls)
+        keys = {(p.ecosystem, p.name, p.version): p for p in analysis.packages}
+        checks._start(
+            {key: package.locations for key, package in keys.items()},
+            {key for key, package in keys.items() if package.direct},
+            analysis.unchecked,
+            offline=offline,
+        )
+        return checks
+
+    def _start(
+        self,
+        places: dict[Key, list[Location]],
+        direct: set[Key],
+        unchecked: list[UncheckedDependency],
+        *,
+        offline: bool,
+    ) -> None:
+        self._places, self._direct, self._unchecked = places, direct, unchecked
         self._keys = sorted(self._places, key=lambda k: (k[0].value, k[1], k[2]))
         self._online: tuple[HttpClient, _Vulnerabilities, _Releases] | None = None
         # With nothing to ask there is nothing to connect to.

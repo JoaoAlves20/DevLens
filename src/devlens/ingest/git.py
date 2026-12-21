@@ -134,6 +134,24 @@ def clone(url: str, dest: Path, *, timeout: float, _extra_config: Sequence[str] 
         raise CloneError(_clone_message(url, result.stderr))
 
 
+def remote_head(url: str, *, timeout: float = 30) -> tuple[str, str | None] | None:
+    """The commit and branch that :func:`clone` would download, without downloading them;
+    ``None`` when the server does not say (cloning then explains why)."""
+    with tempfile.TemporaryDirectory(prefix="devlens-hooks-") as hooks:
+        args = [*safe_args(Path(hooks)), "ls-remote", "--quiet", "--symref", "--", url, "HEAD"]
+        try:
+            # From an empty folder: the configuration of a repository around the current one
+            # could send the request elsewhere.
+            result = _run(args, timeout=timeout, cwd=Path(hooks))
+        except subprocess.TimeoutExpired:
+            return None
+    if result.returncode != 0:
+        return None
+    commit = re.search(r"^([0-9a-f]{40,64})\tHEAD$", result.stdout, re.MULTILINE)
+    branch = re.search(r"^ref: refs/heads/(.+)\tHEAD$", result.stdout, re.MULTILINE)
+    return (commit[1], branch[1] if branch else None) if commit else None
+
+
 def _clone_message(url: str, stderr: str) -> str:
     lines = [ln.strip() for ln in stderr.splitlines() if ln.strip()]
     detail = lines[-1] if lines else "unknown error"

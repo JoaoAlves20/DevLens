@@ -104,11 +104,17 @@ devlens info                                    # o que esta versão analisa
 | `--timeout` | `300` | Segundos permitidos para o clone |
 | `--offline` | | Não consulta vulnerabilidades, últimas versões e licenças online |
 | `--history` | `365` | Histórico do Git a ler, em dias antes do commit analisado; `all` (tudo) ou `off` (nada) |
+| `--no-cache` | | Analisa de novo um repositório remoto, mesmo que esse commit já tenha sido analisado |
 | `-c`, `--config` | | Um `devlens.toml` para usar no lugar do do repositório ([configuração](docs/configuration.md)) |
 
 O `devlens diagram` aceita as mesmas opções, mais `--format mermaid|dot`, `--depth N` (níveis
 de pasta; por padrão abre primeiro as pastas com mais imports, enquanto o diagrama couber em 30
 nós) e `-o arquivo`.
+
+**O mesmo commit só é analisado uma vez.** O relatório de um repositório remoto fica na sua pasta
+de cache (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` ou `~/.cache/devlens`; dá para
+mudar com `DEVLENS_CACHE_DIR`): o vite leva 32 s na primeira vez e 6 s na seguinte. As
+vulnerabilidades e as últimas versões são sempre consultadas de novo.
 
 **Seguro por padrão** ([ADR 0006](docs/adr/0006-safe-repository-ingestion.md)):
 - Repositórios remotos são clonados de forma rasa numa pasta temporária, apagada no final.
@@ -290,7 +296,7 @@ O escopo de cada sessão está no [ROADMAP.md](ROADMAP.md), com uma issue por Da
 |---|---|---|
 | 1. Motor e CLI | v0.1.0 ✅ | Ingestão segura, contrato do relatório, estrutura e detecção de tecnologias |
 | | v0.2.0 ✅ | Grafos de imports (Python, JS/TS, Ruby/Zeitwerk), funções por arquivo, métricas de arquitetura, raio de impacto, regras de camadas e de Rails, diagramas |
-| | v0.3.0 | Duplicação, dependências e vulnerabilidades, churn / autoria / hotspots, nota de saúde, relatórios |
+| | v0.3.0 ✅ | Duplicação, dependências e vulnerabilidades, churn / autoria / hotspots, nota de saúde, relatórios, cache por commit |
 | 2. Interface web local | v0.4.0 | `devlens serve`, painel HUD, grafo interativo, treemap, matriz, explorador de achados |
 | 3. Lançamento | v1.0.0 | GitHub Action, demo estática |
 

@@ -21,6 +21,7 @@ from rich.tree import Tree
 
 from devlens import __version__
 from devlens.analyze import DEFAULT_HISTORY, DEFAULT_LIMITS, MB, HistoryPeriod, analyze
+from devlens.cache import ReportCache
 from devlens.config import parse_size as _parse_size
 from devlens.diagram import DiagramFormat, render
 from devlens.errors import DevLensError
@@ -177,6 +178,17 @@ MaxFileSizeOption = Annotated[
     ),
 ]
 
+NoCacheOption = Annotated[
+    bool,
+    typer.Option(
+        "--no-cache",
+        help=(
+            "Analyze a remote repository again even if this commit was analyzed before, and do "
+            "not save the result."
+        ),
+    ),
+]
+
 
 def _run(
     source: str,
@@ -188,6 +200,7 @@ def _run(
     *,
     offline: bool,
     history: HistoryPeriod,
+    no_cache: bool,
 ) -> Report:
     """Run the analysis; the limits typed on the command line win over any file (D-034)."""
     given = {
@@ -198,20 +211,28 @@ def _run(
     }
     chosen = {key: value for key, value in given.items() if value is not None}
     limits = DEFAULT_LIMITS.model_copy(update=chosen)
+    cache = None if no_cache else ReportCache()
     try:
         with err_console.status("Starting...") as status:
-            return analyze(
+            report = analyze(
                 source,
                 limits,
                 explicit=chosen.keys(),
                 config_file=config_file,
                 offline=offline,
                 history=history,
+                cache=cache,
                 progress=lambda m: status.update(f"{m}..."),
             )
     except DevLensError as error:
         err_console.print(f"[bold red]Error:[/bold red] {error}")
         raise typer.Exit(1) from None
+    if cache and cache.reused:
+        err_console.print(
+            f"[dim]Same commit as the analysis of {cache.reused:%Y-%m-%d %H:%M} UTC, reused "
+            "(--no-cache analyzes it again).[/dim]"
+        )
+    return report
 
 
 @app.command("analyze")
@@ -271,6 +292,7 @@ def analyze_command(
     max_files: MaxFilesOption = None,
     timeout: TimeoutOption = None,
     max_file_size: MaxFileSizeOption = None,
+    no_cache: NoCacheOption = False,
 ) -> None:
     """Analyze a repository and print a summary or write the report."""
     outputs = _resolve_outputs(output_format, output or [])
@@ -283,6 +305,7 @@ def analyze_command(
         max_file_size,
         offline=offline,
         history=parse_history(history),
+        no_cache=no_cache,
     )
 
     if outputs:
@@ -328,6 +351,7 @@ def diagram_command(
     max_files: MaxFilesOption = None,
     timeout: TimeoutOption = None,
     max_file_size: MaxFileSizeOption = None,
+    no_cache: NoCacheOption = False,
 ) -> None:
     """Draw the architecture: folders, the imports between them, cycles and layers."""
     saved = Path(source)
@@ -344,6 +368,7 @@ def diagram_command(
             max_file_size,
             offline=True,
             history=None,
+            no_cache=no_cache,
         )
     try:
         text = render(report, diagram_format, depth)
@@ -903,4 +928,4 @@ def info() -> None:
     console.print("  history: changes per file, authors and hotspots from the Git history")
     console.print("  health: a score from 0 to 100, from five areas")
     console.print("Reports: JSON, HTML, Markdown and SARIF.")
-    console.print("Next: a cache by commit, then the local web UI (devlens serve).")
+    console.print("Next: the local web UI (devlens serve).")

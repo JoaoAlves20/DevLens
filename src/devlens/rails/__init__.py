@@ -88,6 +88,12 @@ def is_rails(stack: Stack | None) -> bool:
     )
 
 
+def support_changed(since: date, today: date) -> bool:
+    """Whether some Rails version lost support between two analyses."""
+    dates = {d for s in SUPPORT.values() for d in (s.bug_fixes_until, s.security_until)}
+    return today < since or any(since <= d < today for d in dates)
+
+
 def analyze_rails(
     root: Path,
     files: Sequence[FileEntry],
@@ -242,4 +248,4 @@ def _complex_actions(
     ]
 
 
-__all__ = ["RAILS_LAYERS", "SUPPORT", "analyze_rails", "is_rails"]
+__all__ = ["RAILS_LAYERS", "SUPPORT", "analyze_rails", "is_rails", "support_changed"]

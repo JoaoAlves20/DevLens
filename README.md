@@ -103,11 +103,17 @@ devlens info                                    # what this version analyzes
 | `--timeout` | `300` | Seconds allowed for cloning |
 | `--offline` | | Do not look up vulnerabilities, latest versions and licenses online |
 | `--history` | `365` | Git history to read, in days before the analyzed commit; `all` or `off` |
+| `--no-cache` | | Analyze a remote repository again even if this commit was analyzed before |
 | `-c`, `--config` | | A `devlens.toml` to use instead of the repository's own ([configuration](docs/configuration.md)) |
 
 `devlens diagram` takes the same options, plus `--format mermaid|dot`, `--depth N` (folder
 levels; by default the folders with the most imports are opened while the diagram fits 30
 nodes) and `-o file`.
+
+**The same commit is analyzed once.** The report of a remote repository is kept in your cache
+folder (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` or `~/.cache/devlens`; change it
+with `DEVLENS_CACHE_DIR`): vite takes 32 s the first time and 6 s the next. The vulnerabilities and
+latest versions are always checked again.
 
 **Safe by design** ([ADR 0006](docs/adr/0006-safe-repository-ingestion.md)):
 - Remote repositories are cloned shallowly into a temporary folder that is deleted afterwards.
@@ -288,7 +294,7 @@ one [milestone](https://github.com/JoaoAlves20/DevLens/milestones) per version.
 |---|---|---|
 | 1. Engine and CLI | v0.1.0 ✅ | Safe ingestion, report contract, structure and technology detection |
 | | v0.2.0 ✅ | Import graphs (Python, JS/TS, Ruby/Zeitwerk), functions per file, architecture metrics, blast radius, layer and Rails rules, diagrams |
-| | v0.3.0 | Duplication, dependencies and vulnerabilities, churn / ownership / hotspots, health score, reports |
+| | v0.3.0 ✅ | Duplication, dependencies and vulnerabilities, churn / ownership / hotspots, health score, reports, cache by commit |
 | 2. Local web UI | v0.4.0 | `devlens serve`, HUD dashboard, interactive graph, treemap, matrix, findings explorer |
 | 3. Launch | v1.0.0 | GitHub Action, static demo |
 

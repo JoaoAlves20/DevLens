@@ -6,7 +6,12 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-21
+
 ### Added
+- Cache by commit (Day 13): analyzing a remote repository again at the same commit, with the same
+  options, skips the clone and the analysis; the online checks of the dependencies are always
+  done again (D-104, D-105). `--no-cache` turns it off and `DEVLENS_CACHE_DIR` moves its folder.
 - Health score (Day 13): a score from 0 to 100 and a grade from A to E, from five areas
   (architecture, code, dependencies, duplication and hygiene), in the terminal summary and in the
   new `health` section of the report (schema 1.9). What could not be measured is left out and
