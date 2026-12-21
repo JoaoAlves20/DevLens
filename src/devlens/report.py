@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "1.6"
+SCHEMA_VERSION = "1.7"
 
 #: Rule ids are grouped by area (D-032): ``structure.large-file``, ``architecture.cycle``.
 RULE_ID_PATTERN = r"^[a-z]+(\.[a-z0-9]+(-[a-z0-9]+)*)+$"
@@ -263,8 +263,8 @@ class Dependency(_Model):
     scope: DependencyScope
     #: The manifest that declares it.
     manifest: str
-    #: The exact version installed, from the lockfile next to the manifest (schema 1.5, D-072):
-    #: ``Gemfile.lock`` for now; the other lockfiles arrive with Day 11.
+    #: The exact version installed, from the lockfile of the manifest (schema 1.5, D-072):
+    #: npm, yarn, pnpm, uv, Poetry and Bundler lockfiles (D-085).
     locked: str | None = None
 
 
@@ -439,6 +439,99 @@ class Duplication(_Model):
     clones: list[Clone]
 
 
+class CheckStatus(StrEnum):
+    """Whether an online check was done (D-084): no result only means "nothing found" when it
+    is ``complete``."""
+
+    COMPLETE = "complete"
+    #: Some answers are missing.
+    PARTIAL = "partial"
+    #: The service could not be used.
+    FAILED = "failed"
+    #: ``--offline``.
+    OFFLINE = "offline"
+
+
+class Check(_Model):
+    status: CheckStatus
+    #: What went wrong, for ``partial`` and ``failed``.
+    problem: str | None = None
+
+
+class Vulnerability(_Model):
+    """A known vulnerability of one package version, from OSV.dev."""
+
+    #: The OSV.dev id (``GHSA-...`` when there is one): https://osv.dev/vulnerability/<id>.
+    id: str
+    #: Other ids of the same vulnerability, such as its CVE.
+    aliases: list[str] = Field(default_factory=list)
+    severity: Severity
+    summary: str | None = None
+    #: The first version without it in the installed line; ``None`` when there is no fix.
+    fixed: str | None = None
+
+
+class UpdateKind(StrEnum):
+    """The first part of the version that changed."""
+
+    MAJOR = "major"
+    MINOR = "minor"
+    PATCH = "patch"
+
+
+class Package(_Model):
+    """One exact version of a package the repository uses (schema 1.7, D-085, D-086)."""
+
+    name: str
+    ecosystem: Ecosystem
+    version: str
+    #: Declared in a manifest; ``False`` when only another package needs it.
+    direct: bool
+    #: Where it is pinned: every lockfile (or manifest, without one) that has it.
+    locations: Annotated[list[Location], Field(min_length=1)]
+    #: Most severe first.
+    vulnerabilities: list[Vulnerability] = Field(default_factory=list)
+    #: The latest release and its license, as the registry states them: direct packages only
+    #: (D-088).
+    latest: str | None = None
+    license: str | None = None
+    #: How far ``latest`` is ahead; ``None`` when up to date or unknown.
+    update: UpdateKind | None = None
+
+
+class UncheckedReason(StrEnum):
+    """Why a declared dependency was not checked (D-087)."""
+
+    #: A range and no lockfile that resolves it: the installed version is unknown.
+    NO_EXACT_VERSION = "no_exact_version"
+    #: Installed from Git, a URL or a file.
+    NOT_FROM_REGISTRY = "not_from_registry"
+    #: From a registry other than the public one: its name is not sent to any service.
+    PRIVATE_REGISTRY = "private_registry"
+    #: Go, Rust and PHP packages, for now.
+    UNSUPPORTED_ECOSYSTEM = "unsupported_ecosystem"
+
+
+class UncheckedDependency(_Model):
+    name: str
+    ecosystem: Ecosystem
+    manifest: str
+    reason: UncheckedReason
+
+
+class DependencyAnalysis(_Model):
+    """Day 11: the exact versions in use and what is known about them."""
+
+    #: Known vulnerabilities, from OSV.dev.
+    vulnerabilities: Check
+    #: Latest versions and licenses, from PyPI, npm and RubyGems.
+    registries: Check
+    #: Sorted by ecosystem, name and version.
+    packages: list[Package]
+    #: Declared dependencies that were not checked, sorted by manifest, then name.
+    unchecked: list[UncheckedDependency]
+
+
 class SizeLimits(_Model):
     """``lines`` code lines or ``methods`` methods: a class above either one is reported."""
 
@@ -533,7 +626,7 @@ class Configuration(_Model):
 class Report(_Model):
     """The full result of ``devlens analyze``."""
 
-    schema_version: Literal["1.6"] = "1.6"
+    schema_version: Literal["1.7"] = "1.7"
     tool: ToolInfo
     generated_at: datetime
     source: Source
@@ -555,4 +648,6 @@ class Report(_Model):
     configuration: Configuration | None = None
     #: Added in schema 1.6 (Day 10).
     duplication: Duplication | None = None
+    #: Added in schema 1.7 (Day 11).
+    dependencies: DependencyAnalysis | None = None
     findings: list[Finding] = Field(default_factory=list)

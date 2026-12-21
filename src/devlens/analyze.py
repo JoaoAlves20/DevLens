@@ -20,6 +20,7 @@ from devlens import __version__, config
 from devlens.architecture import analyze_architecture
 from devlens.code import analyze_code
 from devlens.config import ConfigError, ConfigFile, LimitRequest
+from devlens.dependencies import analyze_dependencies
 from devlens.duplication import analyze_duplication
 from devlens.ingest import git
 from devlens.ingest.source import LocalSource, RemoteSource, parse_source
@@ -37,6 +38,7 @@ from devlens.report import (
     Totals,
 )
 from devlens.stack import analyze_stack
+from devlens.stack.lockfiles import read_lockfiles
 from devlens.structure import analyze_structure
 
 MB = 1024**2
@@ -58,6 +60,7 @@ def analyze(
     *,
     explicit: Collection[str] | None = None,
     config_file: Path | None = None,
+    offline: bool = False,
     progress: Progress | None = None,
     cwd: Path | None = None,
 ) -> Report:
@@ -66,6 +69,8 @@ def analyze(
     ``limits`` are the caller's; ``explicit`` names the ones it chose on purpose (command-line
     options), which no file overrides; by default, all of them when ``limits`` is given.
     ``config_file`` replaces the repository's own ``devlens.toml`` (D-071, D-077).
+    ``offline`` skips the online checks of the dependencies (D-084); a remote repository is
+    still cloned.
     """
     say = progress or (lambda _message: None)
     chosen = frozenset(explicit) if explicit is not None else frozenset()
@@ -78,7 +83,9 @@ def analyze(
         request = LimitRequest(
             values=request.with_file(option.limits, trusted=True), explicit=request.explicit
         )
-    settings = _Settings(option=option, option_path=str(config_file) if config_file else None)
+    settings = _Settings(
+        option=option, option_path=str(config_file) if config_file else None, offline=offline
+    )
     source = parse_source(text, cwd=cwd)
 
     if isinstance(source, LocalSource):
@@ -99,10 +106,12 @@ def analyze(
 
 @dataclass(frozen=True)
 class _Settings:
-    """The ``--config`` file, read before anything else, and its path as given."""
+    """The ``--config`` file, read before anything else, its path as given, and whether the
+    online checks are off."""
 
     option: ConfigFile | None
     option_path: str | None
+    offline: bool = False
 
 
 def _configure(
@@ -144,7 +153,8 @@ def _analyze_dir(
         root, inventory.files, file.thresholds.large_file
     )
     say("Detecting technologies")
-    stack, stack_findings = analyze_stack(root, files)
+    locks, lock_findings = read_lockfiles(root, files)
+    stack, stack_findings = analyze_stack(root, files, locks)
     say("Parsing code")
     files, graph, tokens = analyze_code(root, files, stack.dependencies)
     # D-070: without layers in the file, the minimal Rails rule in a Rails application.
@@ -161,6 +171,9 @@ def _analyze_dir(
     say("Looking for duplicated code")
     duplication, duplication_findings = analyze_duplication(tokens, file.thresholds.duplication)
     rails_findings = analyze_rails(root, files, stack, file.thresholds, generated_at.date())
+    dependencies, dependency_findings = analyze_dependencies(
+        stack.dependencies, locks, offline=settings.offline, progress=say
+    )
     return Report(
         tool=ToolInfo(version=__version__),
         generated_at=generated_at,
@@ -179,10 +192,13 @@ def _analyze_dir(
         architecture=architecture,
         configuration=configuration,
         duplication=duplication,
+        dependencies=dependencies,
         findings=[
             *config_findings,
             *findings,
             *stack_findings,
+            *lock_findings,
+            *dependency_findings,
             *architecture_findings,
             *rails_findings,
             *duplication_findings,

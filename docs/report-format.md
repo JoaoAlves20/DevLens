@@ -6,11 +6,11 @@ all read this same structure.
 
 - Models: [`src/devlens/report.py`](../src/devlens/report.py)
 - JSON Schema: [`schema/report.schema.json`](../schema/report.schema.json)
-- Current `schema_version`: **1.6** (1.1 added `structure` and the `language`, `origin`
+- Current `schema_version`: **1.7** (1.1 added `structure` and the `language`, `origin`
   and `lines` of each file; 1.2 added `stack`; 1.3 added `graph`, the `functions` of each
   file and the `gitignored` skip reason; 1.4 added `architecture` and the `type_only` flag of
   each import; 1.5 added `configuration` and the `locked` version of each dependency; 1.6 added
-  `duplication` and the `related` places of each finding)
+  `duplication` and the `related` places of each finding; 1.7 added `dependencies`)
 
 ## Versioning
 
@@ -39,6 +39,7 @@ Consumers should check `schema_version` and accept any `1.x` version.
 | `architecture` | Coupling, instability, complexity and blast radius of every file and folder, and the cycles (see below) |
 | `configuration` | The `devlens.toml` in effect: thresholds and layers (see below) |
 | `duplication` | Repeated code: how much, and every group of copies (see below) |
+| `dependencies` | Exact versions in use, known vulnerabilities, updates and licenses (see below) |
 | `findings` | Problems and observations (see below) |
 
 Paths are always relative to the repository root and use `/`, on every operating system.
@@ -189,9 +190,9 @@ runtime declaration wins), `evidence` lists up to five files. `category` is one 
 
 **Dependencies** ([D-043](../DECISIONS.md)) are every package declared in these manifests,
 sorted by manifest, then name. Nothing is resolved or installed; `version` is written exactly
-as declared. `locked` is the exact version from the lockfile next to the manifest (D-072):
-`Gemfile.lock` for `Gemfile` and `*.gemspec` dependencies for now, the other lockfiles with the
-vulnerability checks of Day 11; `null` otherwise.
+as declared. `locked` is the exact version from the lockfile of the manifest (D-072, D-085):
+the one in its folder or, for the members of a workspace, above it; `null` without one.
+What is known about these versions is in [`dependencies`](#dependencies).
 
 | Manifest | `ecosystem` | Scopes |
 |---|---|---|
@@ -391,6 +392,56 @@ in the copy. Literals must be equal; comments and layout do not matter.
 A group is left out when at least half of the lines of each of its copies are already in larger
 groups. Copies of the same group never overlap.
 
+## Dependencies
+
+The exact versions in use and what is known about them (D-084 – D-089).
+
+```json
+{
+  "vulnerabilities": { "status": "complete", "problem": null },
+  "registries": { "status": "complete", "problem": null },
+  "packages": [
+    {
+      "name": "minimist",
+      "ecosystem": "npm",
+      "version": "1.2.0",
+      "direct": false,
+      "locations": [{ "path": "package-lock.json", "line": 214, "end_line": null }],
+      "vulnerabilities": [
+        {
+          "id": "GHSA-xvch-5gv4-984h",
+          "aliases": ["CVE-2021-44906"],
+          "severity": "critical",
+          "summary": "Prototype Pollution in minimist",
+          "fixed": "1.2.6"
+        }
+      ],
+      "latest": null,
+      "license": null,
+      "update": null
+    }
+  ],
+  "unchecked": [
+    { "name": "flask", "ecosystem": "PyPI", "manifest": "requirements.txt",
+      "reason": "no_exact_version" }
+  ]
+}
+```
+
+| Field | Description |
+|---|---|
+| `vulnerabilities`, `registries` | Whether the online check was done: `complete`, `partial` (some answers are missing), `failed` or `offline` (`--offline`). **An empty `vulnerabilities` list only means "none known" when the status is `complete`** |
+| `packages` | Every version pinned by a lockfile (`package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `uv.lock`, `poetry.lock`, `Gemfile.lock`) or, without one, by the manifest (`==1.2`) |
+| `packages[].direct` | Declared in a manifest; `false` for a transitive package |
+| `packages[].locations` | Every lockfile (or manifest) that has it |
+| `packages[].vulnerabilities` | From [OSV.dev](https://osv.dev), most severe first; the same vulnerability in two databases is one entry. `fixed` is the first fixed version after the installed one. Details at `https://osv.dev/vulnerability/<id>` |
+| `packages[].latest`, `license` | The latest release and its license, as PyPI, npm or RubyGems state them; direct packages only |
+| `packages[].update` | How far `latest` is ahead: `major`, `minor`, `patch`, or `null` |
+| `unchecked` | Declared dependencies that were not checked, with the `reason`: `no_exact_version` (a range and no lockfile), `not_from_registry` (Git, a URL or a file), `private_registry` (the lockfile names another registry: the package is not sent to any service) or `unsupported_ecosystem` (Go, Rust and PHP) |
+
+The answers change as vulnerabilities and versions are published, so this is the one section
+that may differ between two analyses of the same commit. Use `--offline` for identical reports.
+
 ## Findings
 
 ```json
@@ -424,6 +475,9 @@ groups. Copies of the same group never overlap.
 | `code.complex-function` | `medium` above 20, `high` above 40 | A function's cyclomatic complexity (D-068); `location` is the function |
 | `architecture.layer-violation` | `medium` | A file imports a file of a layer above its own (D-069); `location` is the first import |
 | `duplication.clone` | `low`, `medium` from 30 lines | A group of `duplication.clones`: at least 75 tokens and 8 lines (D-079, D-082), test files included (D-080); `location` is the first copy, `related` the others |
+| `deps.vulnerable` | The worst vulnerability's | A package version with known vulnerabilities, direct or transitive (D-089); `location` is its line in the lockfile, `related` the other lockfiles that have it. The severity is the advisory's, else its CVSS v3 score, else `medium` |
+| `deps.outdated` | `low` | A lockfile (or manifest) with direct dependencies at least one major version behind (D-088) |
+| `deps.unread-lockfile` | `low` | A lockfile is invalid or larger than `--max-file-size`: its packages were not checked (D-085) |
 | `rails.eol-version` | `high` without security fixes, `low` with security fixes only | The Rails version of an application is past its support on the day of the analysis (D-072); `location` is the `rails` line of `Gemfile.lock`, or the manifest |
 | `rails.fat-controller` | `low` above 200 code lines or 20 methods, `medium` above 400 or 40 | A class of `app/controllers`, not a concern (D-073) |
 | `rails.fat-model` | `low` above 300 code lines or 30 methods, `medium` above 600 or 60 | A class of `app/models`, not a concern (D-073) |

@@ -16,7 +16,8 @@ são as mais complexas e o que olhar primeiro.
 
 **Não é um chatbot que lê código.** Tudo vem de análise determinística (parsing, grafos de
 dependência e métricas), aponta o arquivo e a linha exatos, e a mesma entrada sempre gera o
-mesmo relatório. Nada do repositório analisado é executado.
+mesmo relatório (só as checagens online das dependências acompanham o que é publicado;
+`--offline` as desliga). Nada do repositório analisado é executado.
 
 ![devlens analyze lobsters/lobsters](docs/images/demo.gif)
 
@@ -34,7 +35,8 @@ mesmo relatório. Nada do repositório analisado é executado.
 | **Rails** | Versões do Rails sem suporte (pelo `Gemfile.lock`), controllers e models inchados, actions de controller com lógica demais |
 | **Diagramas** | `devlens diagram`: a arquitetura em Mermaid ou Graphviz, pastas e os imports entre elas, com ciclos, camadas e violações destacados |
 | **Duplicação** | Código copiado em Python, JavaScript / TypeScript e Ruby, mesmo com os identificadores renomeados: quanto do código se repete, e cada grupo de cópias com todos os lugares |
-| **Achados** | Ciclos, violações de camadas, "god modules", funções complexas demais, código duplicado, problemas de Rails, arquivos grandes, itens de higiene e lockfiles ausentes, manifestos que não podem ser lidos, cada um com severidade e localização. Todos os limites podem ser mudados no `devlens.toml` |
+| **Dependências** | As versões exatas de `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `uv.lock`, `poetry.lock` e `Gemfile.lock`: vulnerabilidades conhecidas ([OSV.dev](https://osv.dev)) de pacotes diretos e transitivos com a versão que corrige, o quanto os diretos estão atrasados e as licenças deles. O que não dá para checar é listado |
+| **Achados** | Pacotes vulneráveis e desatualizados, ciclos, violações de camadas, "god modules", funções complexas demais, código duplicado, problemas de Rails, arquivos grandes, itens de higiene e lockfiles ausentes, manifestos que não podem ser lidos, cada um com severidade e localização. Todos os limites podem ser mudados no `devlens.toml` |
 
 O terminal mostra um resumo; `--format json` gera o relatório completo, descrito em
 [docs/report-format.md](docs/report-format.md) (em inglês) e validado por um
@@ -79,6 +81,7 @@ devlens analyze https://gitlab.com/grupo/repo   # qualquer URL Git https:// púb
 devlens analyze ./meu-projeto                   # uma pasta local
 devlens analyze ./meu-projeto -o relatorio.json # o relatório completo salvo em JSON
 devlens analyze dono/repo --format json | jq .  # JSON na saída padrão (o progresso vai para o stderr)
+devlens analyze ./meu-projeto --offline         # sem checagem online das dependências
 devlens analyze ./meu-projeto -c regras.toml    # a sua configuração no lugar da do repositório
 devlens diagram dono/repo                       # a arquitetura como diagrama Mermaid
 devlens diagram relatorio.json -f dot -o arq.dot # Graphviz, a partir de um relatório salvo
@@ -93,6 +96,7 @@ devlens info                                    # o que esta versão analisa
 | `--max-files` | `50000` | Máximo de arquivos aceitos |
 | `--max-file-size` | `1MB` | Arquivos maiores são listados, mas não analisados |
 | `--timeout` | `300` | Segundos permitidos para o clone |
+| `--offline` | | Não consulta vulnerabilidades, últimas versões e licenças online |
 | `-c`, `--config` | | Um `devlens.toml` para usar no lugar do do repositório ([configuração](docs/configuration.md)) |
 
 O `devlens diagram` aceita as mesmas opções, mais `--format mermaid|dot`, `--depth N` (níveis
@@ -105,6 +109,7 @@ nós) e `-o arquivo`.
 - Os arquivos são lidos como dados e nunca executados.
 - Num repositório Git local, o que o `.gitignore` ignora é pulado.
 - Tudo roda na sua máquina: não existe serviço hospedado.
+- As checagens de dependências enviam nomes e versões de pacotes, e nada mais, para OSV.dev, PyPI, npm e RubyGems. Pacotes que o lockfile situa num registro privado não são enviados; `pnpm-lock.yaml`, arquivos `yarn.lock` recentes e manifestos em geral não dizem o registro, então, com pacotes privados neles, use `--offline`, que não envia nada.
 
 ## Como ficam os resultados
 
@@ -185,40 +190,45 @@ flowchart TB
   n1["src/devlens<br/><small>9 files</small>"]
   n2["src/devlens/architecture<br/><small>1 file</small>"]
   n3["src/devlens/code<br/><small>8 files</small>"]
-  n4["src/devlens/duplication<br/><small>1 file</small>"]
-  n5["src/devlens/ingest<br/><small>4 files</small>"]
-  n6["src/devlens/rails<br/><small>1 file</small>"]
-  n7["src/devlens/stack<br/><small>3 files</small>"]
-  n8["src/devlens/structure<br/><small>5 files</small>"]
-  n9["tests<br/><small>24 files</small>"]
+  n4["src/devlens/dependencies<br/><small>5 files</small>"]
+  n5["src/devlens/duplication<br/><small>1 file</small>"]
+  n6["src/devlens/ingest<br/><small>4 files</small>"]
+  n7["src/devlens/rails<br/><small>1 file</small>"]
+  n8["src/devlens/stack<br/><small>4 files</small>"]
+  n9["src/devlens/structure<br/><small>5 files</small>"]
+  n10["tests<br/><small>26 files</small>"]
   n0 -->|2| n1
   n1 -->|2| n2
   n1 -->|1| n3
   n1 -->|1| n4
-  n1 -->|3| n5
-  n1 -->|1| n6
+  n1 -->|1| n5
+  n1 -->|3| n6
   n1 -->|1| n7
   n1 -->|2| n8
+  n1 -->|2| n9
   n2 -->|2| n1
   n2 -->|1| n3
-  n2 -->|1| n8
+  n2 -->|1| n9
   n3 -->|6| n1
-  n3 -->|5| n8
-  n4 -->|1| n1
-  n4 -->|1| n3
-  n5 -->|4| n1
-  n6 -->|1| n1
-  n6 -->|1| n7
-  n7 -->|3| n1
-  n8 -->|5| n1
-  n9 -->|29| n1
-  n9 -->|1| n2
-  n9 -->|13| n3
-  n9 -->|1| n4
-  n9 -->|3| n5
-  n9 -->|1| n6
-  n9 -->|3| n7
-  n9 -->|6| n8
+  n3 -->|5| n9
+  n4 -->|5| n1
+  n4 -->|1| n8
+  n5 -->|1| n1
+  n5 -->|1| n3
+  n6 -->|4| n1
+  n7 -->|1| n1
+  n7 -->|1| n8
+  n8 -->|4| n1
+  n9 -->|5| n1
+  n10 -->|33| n1
+  n10 -->|1| n2
+  n10 -->|13| n3
+  n10 -->|6| n4
+  n10 -->|1| n5
+  n10 -->|3| n6
+  n10 -->|1| n7
+  n10 -->|5| n8
+  n10 -->|6| n9
 ```
 
 ## O que vem a seguir
@@ -226,7 +236,6 @@ flowchart TB
 | Área | O que o DevLens vai reportar |
 |---|---|
 | **Histórico** | Churn, autoria e hotspots (arquivos que mudam muito e são complexos), a partir do histórico do Git |
-| **Dependências** | Vulnerabilidades conhecidas (OSV.dev), pacotes desatualizados, licenças |
 | **Relatório** | Nota de saúde, relatórios em Markdown / HTML / SARIF |
 | **Interface web** | `devlens serve`: um painel local no estilo "HUD" escuro, centrado no grafo ([direção visual](docs/design/visual-direction.md)), com grafo interativo, treemap e matriz de dependências |
 | **CI** | Uma GitHub Action que comenta nos pull requests a variação da nota de saúde |

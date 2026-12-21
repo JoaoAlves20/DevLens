@@ -3,11 +3,29 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
 
+from devlens.dependencies.client import NetworkError
+
 requires_git = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+
+
+class NoNetwork:
+    """What every test gets instead of the real client: tests never go online."""
+
+    def get(self, url: str) -> object:
+        raise NetworkError("no network in the tests")
+
+    def post(self, url: str, payload: Mapping[str, object]) -> object:
+        raise NetworkError("no network in the tests")
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("devlens.dependencies.HttpClient", NoNetwork)
 
 
 def run_git(repo: Path, *args: str) -> str:

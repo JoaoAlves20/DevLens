@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.6.json",
+  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.7.json",
   "$defs": {
     "Architecture": {
       "additionalProperties": false,
@@ -35,6 +35,42 @@
       ],
       "title": "Architecture",
       "type": "object"
+    },
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/CheckStatus"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Problem"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "CheckStatus": {
+      "description": "Whether an online check was done (D-084): no result only means \"nothing found\" when it\nis ``complete``.",
+      "enum": [
+        "complete",
+        "partial",
+        "failed",
+        "offline"
+      ],
+      "title": "CheckStatus",
+      "type": "string"
     },
     "Clone": {
       "additionalProperties": false,
@@ -282,6 +318,40 @@
         "manifest"
       ],
       "title": "Dependency",
+      "type": "object"
+    },
+    "DependencyAnalysis": {
+      "additionalProperties": false,
+      "description": "Day 11: the exact versions in use and what is known about them.",
+      "properties": {
+        "vulnerabilities": {
+          "$ref": "#/$defs/Check"
+        },
+        "registries": {
+          "$ref": "#/$defs/Check"
+        },
+        "packages": {
+          "items": {
+            "$ref": "#/$defs/Package"
+          },
+          "title": "Packages",
+          "type": "array"
+        },
+        "unchecked": {
+          "items": {
+            "$ref": "#/$defs/UncheckedDependency"
+          },
+          "title": "Unchecked",
+          "type": "array"
+        }
+      },
+      "required": [
+        "vulnerabilities",
+        "registries",
+        "packages",
+        "unchecked"
+      ],
+      "title": "DependencyAnalysis",
       "type": "object"
     },
     "DependencyScope": {
@@ -1101,6 +1171,86 @@
       "title": "Location",
       "type": "object"
     },
+    "Package": {
+      "additionalProperties": false,
+      "description": "One exact version of a package the repository uses (schema 1.7, D-085, D-086).",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "ecosystem": {
+          "$ref": "#/$defs/Ecosystem"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        },
+        "direct": {
+          "title": "Direct",
+          "type": "boolean"
+        },
+        "locations": {
+          "items": {
+            "$ref": "#/$defs/Location"
+          },
+          "minItems": 1,
+          "title": "Locations",
+          "type": "array"
+        },
+        "vulnerabilities": {
+          "items": {
+            "$ref": "#/$defs/Vulnerability"
+          },
+          "title": "Vulnerabilities",
+          "type": "array"
+        },
+        "latest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latest"
+        },
+        "license": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "License"
+        },
+        "update": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UpdateKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "ecosystem",
+        "version",
+        "direct",
+        "locations"
+      ],
+      "title": "Package",
+      "type": "object"
+    },
     "RankedFile": {
       "additionalProperties": false,
       "properties": {
@@ -1493,14 +1643,112 @@
       ],
       "title": "Totals",
       "type": "object"
+    },
+    "UncheckedDependency": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "ecosystem": {
+          "$ref": "#/$defs/Ecosystem"
+        },
+        "manifest": {
+          "title": "Manifest",
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/UncheckedReason"
+        }
+      },
+      "required": [
+        "name",
+        "ecosystem",
+        "manifest",
+        "reason"
+      ],
+      "title": "UncheckedDependency",
+      "type": "object"
+    },
+    "UncheckedReason": {
+      "description": "Why a declared dependency was not checked (D-087).",
+      "enum": [
+        "no_exact_version",
+        "not_from_registry",
+        "private_registry",
+        "unsupported_ecosystem"
+      ],
+      "title": "UncheckedReason",
+      "type": "string"
+    },
+    "UpdateKind": {
+      "description": "The first part of the version that changed.",
+      "enum": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "title": "UpdateKind",
+      "type": "string"
+    },
+    "Vulnerability": {
+      "additionalProperties": false,
+      "description": "A known vulnerability of one package version, from OSV.dev.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Summary"
+        },
+        "fixed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fixed"
+        }
+      },
+      "required": [
+        "id",
+        "severity"
+      ],
+      "title": "Vulnerability",
+      "type": "object"
     }
   },
   "additionalProperties": false,
   "description": "The full result of ``devlens analyze``.",
   "properties": {
     "schema_version": {
-      "const": "1.6",
-      "default": "1.6",
+      "const": "1.7",
+      "default": "1.7",
       "title": "Schema Version",
       "type": "string"
     },
@@ -1594,6 +1842,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/Duplication"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "dependencies": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DependencyAnalysis"
         },
         {
           "type": "null"

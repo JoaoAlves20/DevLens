@@ -12,7 +12,6 @@ from pathlib import Path
 from devlens.report import (
     Dependency,
     DependencyScope,
-    Ecosystem,
     FileEntry,
     FileOrigin,
     FileStatus,
@@ -24,7 +23,8 @@ from devlens.report import (
     TechnologyCategory,
 )
 from devlens.stack.catalog import CATALOG, Tech
-from devlens.stack.manifests import ManifestError, parse_gemfile_lock, parser_for
+from devlens.stack.lockfiles import Lockfile, find_locked, read_lockfiles
+from devlens.stack.manifests import ManifestError, parser_for
 
 MAX_EVIDENCE = 5
 _CATEGORY_ORDER = list(TechnologyCategory)
@@ -32,8 +32,11 @@ _CATEGORY_ORDER = list(TechnologyCategory)
 _SCOPE_ORDER = list(DependencyScope)
 
 
-def analyze_stack(root: Path, files: Sequence[FileEntry]) -> tuple[Stack, list[Finding]]:
-    """``files`` comes from the structure analysis; vendored files are never looked at."""
+def analyze_stack(
+    root: Path, files: Sequence[FileEntry], locks: Sequence[Lockfile] | None = None
+) -> tuple[Stack, list[Finding]]:
+    """``files`` comes from the structure analysis; vendored files are never looked at.
+    ``locks`` are the lockfiles already read, if the caller has them."""
     own = [f for f in files if f.origin is not FileOrigin.VENDORED]
     dependencies: list[Dependency] = []
     findings: list[Finding] = []
@@ -54,7 +57,9 @@ def analyze_stack(root: Path, files: Sequence[FileEntry]) -> tuple[Stack, list[F
                 )
             )
 
-    dependencies = _with_locked_versions(root, own, dependencies)
+    dependencies = _with_locked_versions(
+        read_lockfiles(root, files)[0] if locks is None else locks, dependencies
+    )
     dependencies.sort(key=lambda d: (d.manifest, d.name, _SCOPE_ORDER.index(d.scope)))
     paths = [f.path for f in own]
     # Every technology looks at every path: index them by file name once.
@@ -67,21 +72,14 @@ def analyze_stack(root: Path, files: Sequence[FileEntry]) -> tuple[Stack, list[F
 
 
 def _with_locked_versions(
-    root: Path, files: Sequence[FileEntry], dependencies: list[Dependency]
+    locks: Sequence[Lockfile], dependencies: list[Dependency]
 ) -> list[Dependency]:
-    """``locked`` from the ``Gemfile.lock`` in the folder of each Ruby manifest (D-072)."""
-    locks: dict[str, dict[str, tuple[str, int]]] = {}
-    for entry in files:
-        if entry.path.rpartition("/")[2] == "Gemfile.lock" and entry.status is FileStatus.OK:
-            text = (root / entry.path).read_bytes().decode("utf-8", errors="replace")
-            locks[entry.path.rpartition("/")[0]] = parse_gemfile_lock(text)
-    if not locks:
-        return dependencies
+    """``locked`` from the lockfile of each manifest (D-072, D-085)."""
     result = []
     for dependency in dependencies:
-        locked = locks.get(dependency.manifest.rpartition("/")[0], {}).get(dependency.name)
-        if dependency.ecosystem is Ecosystem.RUBYGEMS and locked:
-            dependency = dependency.model_copy(update={"locked": locked[0]})
+        found = find_locked(dependency, locks)
+        if found and found[1].version:
+            dependency = dependency.model_copy(update={"locked": found[1].version})
         result.append(dependency)
     return result
 
