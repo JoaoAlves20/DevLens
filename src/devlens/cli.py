@@ -14,6 +14,7 @@ from typing import Annotated
 import typer
 from pydantic import ValidationError
 from rich.console import Console, Group
+from rich.markup import escape
 from rich.table import Table
 from rich.tree import Tree
 
@@ -24,7 +25,10 @@ from devlens.diagram import DiagramFormat, render
 from devlens.errors import DevLensError
 from devlens.report import (
     Architecture,
+    Check,
+    CheckStatus,
     Configuration,
+    DependencyAnalysis,
     DirectoryStats,
     Duplication,
     FileEntry,
@@ -135,6 +139,8 @@ def _run(
     max_files: int | None,
     timeout: int | None,
     max_file_size: str | None,
+    *,
+    offline: bool,
 ) -> Report:
     """Run the analysis; the limits typed on the command line win over any file (D-034)."""
     given = {
@@ -152,6 +158,7 @@ def _run(
                 limits,
                 explicit=chosen.keys(),
                 config_file=config_file,
+                offline=offline,
                 progress=lambda m: status.update(f"{m}..."),
             )
     except DevLensError as error:
@@ -184,6 +191,16 @@ def analyze_command(
         ),
     ] = None,
     config_file: ConfigOption = None,
+    offline: Annotated[
+        bool,
+        typer.Option(
+            "--offline",
+            help=(
+                "Do not look up vulnerabilities, latest versions and licenses online "
+                "(package names and versions are sent to OSV.dev, PyPI, npm and RubyGems)."
+            ),
+        ),
+    ] = False,
     max_size: MaxSizeOption = None,
     max_files: MaxFilesOption = None,
     timeout: TimeoutOption = None,
@@ -191,7 +208,7 @@ def analyze_command(
 ) -> None:
     """Analyze a repository and print a summary or write the report."""
     fmt = _resolve_format(output_format, output)
-    report = _run(source, config_file, max_size, max_files, timeout, max_file_size)
+    report = _run(source, config_file, max_size, max_files, timeout, max_file_size, offline=offline)
 
     if fmt is OutputFormat.JSON:
         payload = report.model_dump_json(indent=2) + "\n"
@@ -243,7 +260,10 @@ def diagram_command(
     if saved.suffix.lower() == ".json" and saved.is_file():
         report = _load_report(saved)
     else:
-        report = _run(source, config_file, max_size, max_files, timeout, max_file_size)
+        # A diagram shows nothing about the dependencies: no reason to go online.
+        report = _run(
+            source, config_file, max_size, max_files, timeout, max_file_size, offline=True
+        )
     try:
         text = render(report, diagram_format, depth)
     except DevLensError as error:
@@ -324,6 +344,8 @@ def _print_summary(report: Report) -> None:
         _print_code(report.graph, report.files, report.architecture)
     if report.duplication and report.duplication.compared_lines:
         _print_duplication(report.duplication)
+    if report.dependencies and (report.dependencies.packages or report.dependencies.unchecked):
+        _print_dependencies(report.dependencies)
     _print_findings(report)
     console.print("\n[dim]Use --format json for the full report.[/dim]")
 
@@ -590,6 +612,85 @@ def _print_duplication(duplication: Duplication) -> None:
     console.print(table)
 
 
+def _print_dependencies(analysis: DependencyAnalysis) -> None:
+    """Day 11: what is known about the exact versions in use, and what was not checked."""
+    packages = analysis.packages
+    direct = [p for p in packages if p.direct]
+    vulnerable = [p for p in packages if p.vulnerabilities]
+    grid = Table.grid(padding=(0, 2))
+    grid.add_column(style="bold")
+    grid.add_column()
+    grid.add_row(
+        "Packages",
+        f"{len(packages):,} exact versions ({len(direct):,} direct)" if packages else "0",
+    )
+    if packages:
+        severities = Counter(p.vulnerabilities[0].severity for p in vulnerable)
+        counts = ", ".join(
+            f"[{_SEVERITY_STYLES[s]}]{severities[s]} {s.value}[/{_SEVERITY_STYLES[s]}]"
+            for s in reversed(Severity)
+            if severities[s]
+        )
+        found = f"{_plural(len(vulnerable), 'package')} ({counts})" if vulnerable else "none known"
+        grid.add_row("Vulnerable", _checked(analysis.vulnerabilities, found))
+        updates = Counter(p.update.value for p in direct if p.update)
+        outdated = ", ".join(
+            f"{updates[kind]} {kind}" for kind in ("major", "minor", "patch") if updates[kind]
+        )
+        grid.add_row("Outdated", _checked(analysis.registries, outdated or "none"))
+        if analysis.registries.status is not CheckStatus.OFFLINE:
+            licenses = Counter(p.license or "unknown" for p in direct).most_common()
+            shown = ", ".join(f"{n} {escape(name)}" for name, n in licenses[:TOP_FILES])
+            hidden = len(licenses) - TOP_FILES
+            grid.add_row(
+                "Licenses",
+                _checked(
+                    analysis.registries, shown + (f" and {hidden} more" if hidden > 0 else "")
+                ),
+            )
+    if analysis.unchecked:
+        reasons = Counter(u.reason.value.replace("_", " ") for u in analysis.unchecked)
+        detail = ", ".join(f"{n} {reason}" for reason, n in sorted(reasons.items()))
+        grid.add_row("Not checked", f"[yellow]{len(analysis.unchecked):,}[/yellow] ({detail})")
+    console.print()
+    console.print(Group("[bold]Dependencies[/bold]", grid))
+
+    if vulnerable:
+        order = list(Severity)
+        worst = sorted(
+            vulnerable,
+            key=lambda p: (-order.index(p.vulnerabilities[0].severity), not p.direct, p.name),
+        )
+        table = Table(title="Vulnerable packages", title_justify="left", title_style="bold")
+        table.add_column("Package")
+        table.add_column("Severity")
+        table.add_column("Used")
+        table.add_column("Worst vulnerability")
+        for package in worst[:TOP_FILES]:
+            top = package.vulnerabilities[0]
+            style = _SEVERITY_STYLES[top.severity]
+            table.add_row(
+                escape(f"{package.name} {package.version}"),
+                f"[{style}]{top.severity.value}[/{style}]",
+                "directly" if package.direct else "transitively",
+                escape(f"{top.summary or top.id}"),
+            )
+        console.print()
+        console.print(table)
+
+
+def _checked(check: Check, result: str) -> str:
+    """``result``, unless the check was not done: "none" must mean that somebody looked."""
+    if check.status is CheckStatus.COMPLETE:
+        return result
+    if check.status is CheckStatus.OFFLINE:
+        return "[yellow]not checked[/yellow] (--offline)"
+    problem = escape(check.problem or "unknown problem")
+    if check.status is CheckStatus.FAILED:
+        return f"[yellow]not checked[/yellow]: {problem}"
+    return f"{result} [yellow](incomplete: {problem})[/yellow]"
+
+
 def _print_findings(report: Report) -> None:
     if not report.findings:
         return
@@ -603,7 +704,7 @@ def _print_findings(report: Report) -> None:
         style = _SEVERITY_STYLES[finding.severity]
         console.print(
             f"  [{style}]{finding.severity.value:<8}[/{style}] {finding.rule_id}  "
-            f"[dim]{finding.message}[/dim]"
+            f"[dim]{escape(finding.message)}[/dim]"
         )
     if len(findings) > 10:
         console.print(f"  [dim]... {len(findings) - 10} more in the JSON report[/dim]")
@@ -636,4 +737,5 @@ def info() -> None:
     console.print("  rails: end-of-life versions, fat controllers and models, complex actions")
     console.print("  diagram: Mermaid and Graphviz architecture diagrams")
     console.print("  duplication: copied code, also with renamed identifiers")
-    console.print("Next: dependency vulnerabilities, outdated packages and licenses.")
+    console.print("  dependencies: known vulnerabilities (OSV.dev), outdated packages, licenses")
+    console.print("Next: Git history: churn, ownership and hotspots.")

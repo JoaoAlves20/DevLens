@@ -7,6 +7,16 @@ project uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Dependency analysis (Day 11): the new `dependencies` section of the report (schema 1.7) with
+  every exact version in use, direct and transitive, its known vulnerabilities (OSV.dev) and,
+  for direct packages, the latest version and the license (D-084 - D-089).
+- `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `uv.lock` and `poetry.lock` are read, not
+  only `Gemfile.lock`: `stack.dependencies[].locked` is filled for npm and Python too (D-085).
+- Findings `deps.vulnerable`, `deps.outdated` and `deps.unread-lockfile`.
+- `devlens analyze --offline`: no online check. **By default DevLens now sends the names and
+  versions of the packages to OSV.dev, PyPI, npm and RubyGems**; packages the
+  lockfile places in a private registry are not sent (pnpm and recent Yarn lockfiles usually do
+  not say the registry: use `--offline` with private packages). Without a network the analysis goes on and says what was not checked.
 - Duplicated code (Day 10): the new `duplication` section of the report (schema 1.6) with the
   share of repeated lines and every group of copies, in Python, JavaScript / TypeScript and
   Ruby. A copy with other names counts when the renaming is consistent; literals must be equal

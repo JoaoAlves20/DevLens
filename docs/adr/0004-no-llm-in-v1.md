@@ -22,5 +22,6 @@ This may be revisited after v1. Any future LLM feature will be a separate ADR.
 ## Consequences
 
 - Reports are reproducible, auditable and free to generate.
-- DevLens works fully offline (except for cloning and the vulnerability lookup).
+- DevLens works fully offline (except for cloning and the vulnerability and registry
+  lookups, which `--offline` turns off, D-084).
 - Suggestions in the report come from rule templates, so they are less "conversational".
