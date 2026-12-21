@@ -22,6 +22,7 @@ from tree_sitter import Language, Node, Parser, Query, QueryCursor
 
 from devlens.code.metrics import Span, code_line_counter, complexity
 from devlens.code.plugin import ParsedFile, RawImport, Repository, Resolution
+from devlens.code.tokens import TokenRules, read_tokens
 from devlens.report import Dependency, Ecosystem, Function, ImportKind
 from devlens.structure import languages
 
@@ -48,6 +49,10 @@ _QUERY = """
 """
 
 
+_IMPORTS = frozenset({"import_statement", "import_from_statement", "future_import_statement"})
+_TOKENS = TokenRules(is_import=lambda node: node.type in _IMPORTS)
+
+
 @cache
 def _language() -> Language:
     return Language(tree_sitter_python.language())
@@ -69,7 +74,9 @@ class PythonPlugin:
         imports.sort(key=lambda i: (i.line, i.module))
         functions = _functions(source, captures)
         functions.sort(key=lambda f: (f.line, f.name))
-        return ParsedFile(imports=imports, functions=functions)
+        return ParsedFile(
+            imports=imports, functions=functions, tokens=read_tokens(tree.root_node, _TOKENS)
+        )
 
     def resolver(
         self,

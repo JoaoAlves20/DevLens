@@ -18,6 +18,7 @@ from devlens.code.graph import build_graph
 from devlens.code.plugin import LanguagePlugin, ParsedFile, RawImport, Repository, Resolution
 from devlens.code.python import PythonPlugin
 from devlens.code.ruby import RubyPlugin
+from devlens.code.tokens import TokenStream
 from devlens.report import (
     Dependency,
     Edge,
@@ -39,8 +40,11 @@ PLUGINS: dict[str, LanguagePlugin] = {
 
 def analyze_code(
     root: Path, files: Sequence[FileEntry], dependencies: Sequence[Dependency]
-) -> tuple[list[FileEntry], Graph]:
-    """Parse every supported file, add its functions and build the import graph."""
+) -> tuple[list[FileEntry], Graph, list[dict[str, TokenStream]]]:
+    """Parse every supported file, add its functions and build the import graph.
+
+    Also returns the tokens of the files to compare for duplication, by path, one mapping per
+    plugin: generated code is left out, since nobody maintains it (D-083)."""
     parsed: dict[str, ParsedFile] = {}
     # By plugin, not by language: JavaScript and TypeScript files import each other.
     by_plugin: dict[LanguagePlugin, list[str]] = defaultdict(list)
@@ -81,7 +85,12 @@ def analyze_code(
         ],
         external=sorted(external.values(), key=lambda e: (e.path, e.line, e.module)),
     )
-    return enriched, graph
+    generated = {e.path for e in files if e.origin is FileOrigin.GENERATED}
+    tokens = [
+        {p: t for p in paths if p not in generated and (t := parsed[p].tokens) is not None}
+        for paths in by_plugin.values()
+    ]
+    return enriched, graph, tokens
 
 
 def _record(

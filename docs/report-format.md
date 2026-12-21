@@ -6,10 +6,11 @@ all read this same structure.
 
 - Models: [`src/devlens/report.py`](../src/devlens/report.py)
 - JSON Schema: [`schema/report.schema.json`](../schema/report.schema.json)
-- Current `schema_version`: **1.5** (1.1 added `structure` and the `language`, `origin`
+- Current `schema_version`: **1.6** (1.1 added `structure` and the `language`, `origin`
   and `lines` of each file; 1.2 added `stack`; 1.3 added `graph`, the `functions` of each
   file and the `gitignored` skip reason; 1.4 added `architecture` and the `type_only` flag of
-  each import; 1.5 added `configuration` and the `locked` version of each dependency)
+  each import; 1.5 added `configuration` and the `locked` version of each dependency; 1.6 added
+  `duplication` and the `related` places of each finding)
 
 ## Versioning
 
@@ -37,6 +38,7 @@ Consumers should check `schema_version` and accept any `1.x` version.
 | `graph` | Who imports whom: files, edges and external imports (see below) |
 | `architecture` | Coupling, instability, complexity and blast radius of every file and folder, and the cycles (see below) |
 | `configuration` | The `devlens.toml` in effect: thresholds and layers (see below) |
+| `duplication` | Repeated code: how much, and every group of copies (see below) |
 | `findings` | Problems and observations (see below) |
 
 Paths are always relative to the repository root and use `/`, on every operating system.
@@ -353,6 +355,42 @@ What the analysis was configured with ([configuration guide](configuration.md), 
 | `layers` | The layers, top first (D-069) |
 | `layers_from` | `config` (from the file), `rails` (the minimal Rails rule, D-070) or `null` without layers |
 
+## Duplication
+
+Code repeated inside the repository (D-078 – D-083). Two pieces are copies when their tokens
+match one by one, with names renamed consistently: `user` may become `pet`, but then everywhere
+in the copy. Literals must be equal; comments and layout do not matter.
+
+```json
+{
+  "compared_lines": 24939,
+  "duplicated_lines": 431,
+  "ratio": 0.0173,
+  "clones": [
+    {
+      "lines": 23,
+      "tokens": 79,
+      "renamed": true,
+      "locations": [
+        { "path": "app/controllers/hidden_stories_controller.rb", "line": 28, "end_line": 50 },
+        { "path": "app/controllers/saved_stories_controller.rb", "line": 28, "end_line": 50 }
+      ]
+    }
+  ]
+}
+```
+
+| Field | Description |
+|---|---|
+| `compared_lines` | Lines with code to compare: Python, JavaScript / TypeScript and Ruby, tests included. Imports, comments, generated and vendored files and declaration files (`.d.ts`) are left out (D-083). JavaScript is compared with TypeScript; other languages only with themselves |
+| `duplicated_lines`, `ratio` | How many of them belong to a copy listed in `clones`, and the share they are |
+| `clones` | One entry per piece of code, with **every** place it appears in (D-081), largest first |
+| `clones[].lines`, `tokens` | Lines of the longest copy, and the tokens each copy has |
+| `clones[].renamed` | `true` when some copy uses other names, `false` when all are identical |
+
+A group is left out when at least half of the lines of each of its copies are already in larger
+groups. Copies of the same group never overlap.
+
 ## Findings
 
 ```json
@@ -360,7 +398,8 @@ What the analysis was configured with ([configuration guide](configuration.md), 
   "rule_id": "structure.large-file",
   "severity": "medium",
   "message": "src/legacy.py has 4 812 lines",
-  "location": { "path": "src/legacy.py", "line": 1, "end_line": 4812 }
+  "location": { "path": "src/legacy.py", "line": 1, "end_line": 4812 },
+  "related": []
 }
 ```
 
@@ -369,6 +408,7 @@ What the analysis was configured with ([configuration guide](configuration.md), 
 - **`severity`**: `info`, `low`, `medium`, `high` or `critical`. For SARIF, `info` and `low`
   map to `note`, `medium` to `warning`, `high` and `critical` to `error`.
 - **`location`**: the evidence. `line` and `end_line` start at 1.
+- **`related`**: the other places involved, such as the other copies of a `duplication.clone`.
 
 ### Rules
 
@@ -383,6 +423,7 @@ What the analysis was configured with ([configuration guide](configuration.md), 
 | `architecture.god-module` | `medium` | A file imported by at least 10 files and importing at least 10 (D-067). Test files, and imports coming from them, do not count; nor do barrels (`__init__.py`, `index.*`) without functions of their own |
 | `code.complex-function` | `medium` above 20, `high` above 40 | A function's cyclomatic complexity (D-068); `location` is the function |
 | `architecture.layer-violation` | `medium` | A file imports a file of a layer above its own (D-069); `location` is the first import |
+| `duplication.clone` | `low`, `medium` from 30 lines | A group of `duplication.clones`: at least 75 tokens and 8 lines (D-079, D-082), test files included (D-080); `location` is the first copy, `related` the others |
 | `rails.eol-version` | `high` without security fixes, `low` with security fixes only | The Rails version of an application is past its support on the day of the analysis (D-072); `location` is the `rails` line of `Gemfile.lock`, or the manifest |
 | `rails.fat-controller` | `low` above 200 code lines or 20 methods, `medium` above 400 or 40 | A class of `app/controllers`, not a concern (D-073) |
 | `rails.fat-model` | `low` above 300 code lines or 30 methods, `medium` above 600 or 60 | A class of `app/models`, not a concern (D-073) |

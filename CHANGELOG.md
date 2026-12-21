@@ -6,6 +6,17 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Duplicated code (Day 10): the new `duplication` section of the report (schema 1.6) with the
+  share of repeated lines and every group of copies, in Python, JavaScript / TypeScript and
+  Ruby. A copy with other names counts when the renaming is consistent; literals must be equal
+  (D-078). Imports, comments, generated and vendored files and `.d.ts` files are left out
+  (D-083).
+- Findings `duplication.clone`, one per group, for copies of at least 75 tokens and 8 lines,
+  test files included (D-079 – D-082); the thresholds are in `devlens.toml` (`duplication`).
+- `findings[].related`: the other places a finding involves.
+- The terminal summary shows the share of repeated code and the largest copies.
+
 ## [0.2.0] - 2026-12-20
 
 Import graphs, functions, architecture metrics, layer and Rails rules, and diagrams.

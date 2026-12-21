@@ -34,6 +34,7 @@ from tree_sitter import Language, Node, Parser, Query, QueryCursor
 
 from devlens.code.metrics import code_line_counter
 from devlens.code.plugin import ParsedFile, RawImport, Repository, Resolution
+from devlens.code.tokens import TokenRules, read_tokens
 from devlens.report import Dependency, Ecosystem, Function, ImportKind
 from devlens.structure import languages
 
@@ -120,6 +121,22 @@ def _query() -> Query:
     return Query(_language(), _QUERY)
 
 
+def _is_import(node: Node) -> bool:
+    """``require "x"`` and ``require_relative "x"``."""
+    return (
+        node.type == "call"
+        and node.child_by_field_name("receiver") is None
+        and _text(node.child_by_field_name("method")) in ("require", "require_relative")
+    )
+
+
+_TOKENS = TokenRules(
+    names=frozenset({"constant", "instance_variable", "class_variable", "global_variable"}),
+    literals=frozenset({"string", "regex", "heredoc_body"}),
+    is_import=_is_import,
+)
+
+
 class RubyPlugin:
     languages: tuple[str, ...] = ("Ruby",)
 
@@ -144,7 +161,10 @@ class RubyPlugin:
         ]
         functions.sort(key=lambda f: (f.line, f.name))
         return ParsedFile(
-            imports=imports, functions=functions, definitions=tuple(sorted(walk.definitions))
+            imports=imports,
+            functions=functions,
+            definitions=tuple(sorted(walk.definitions)),
+            tokens=read_tokens(tree.root_node, _TOKENS),
         )
 
     def resolver(

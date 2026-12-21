@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.5.json",
+  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.6.json",
   "$defs": {
     "Architecture": {
       "additionalProperties": false,
@@ -34,6 +34,42 @@
         "cycles"
       ],
       "title": "Architecture",
+      "type": "object"
+    },
+    "Clone": {
+      "additionalProperties": false,
+      "description": "A piece of code found in two or more places (D-078).",
+      "properties": {
+        "lines": {
+          "minimum": 1,
+          "title": "Lines",
+          "type": "integer"
+        },
+        "tokens": {
+          "minimum": 1,
+          "title": "Tokens",
+          "type": "integer"
+        },
+        "renamed": {
+          "title": "Renamed",
+          "type": "boolean"
+        },
+        "locations": {
+          "items": {
+            "$ref": "#/$defs/Location"
+          },
+          "minItems": 2,
+          "title": "Locations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "lines",
+        "tokens",
+        "renamed",
+        "locations"
+      ],
+      "title": "Clone",
       "type": "object"
     },
     "ComplexActionThresholds": {
@@ -112,6 +148,11 @@
             },
             "complex_action": {
               "low": 10
+            },
+            "duplication": {
+              "medium": 30,
+              "min_lines": 8,
+              "min_tokens": 75
             },
             "fat_controller": {
               "low": {
@@ -284,6 +325,69 @@
         "code_lines"
       ],
       "title": "DirectoryStats",
+      "type": "object"
+    },
+    "Duplication": {
+      "additionalProperties": false,
+      "description": "Code repeated inside the repository (schema 1.6, D-081): Python, JavaScript / TypeScript\nand Ruby files, tests included; not imports, comments, generated or vendored files, nor\ndeclaration files (D-083).",
+      "properties": {
+        "compared_lines": {
+          "minimum": 0,
+          "title": "Compared Lines",
+          "type": "integer"
+        },
+        "duplicated_lines": {
+          "minimum": 0,
+          "title": "Duplicated Lines",
+          "type": "integer"
+        },
+        "ratio": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Ratio",
+          "type": "number"
+        },
+        "clones": {
+          "items": {
+            "$ref": "#/$defs/Clone"
+          },
+          "title": "Clones",
+          "type": "array"
+        }
+      },
+      "required": [
+        "compared_lines",
+        "duplicated_lines",
+        "ratio",
+        "clones"
+      ],
+      "title": "Duplication",
+      "type": "object"
+    },
+    "DuplicationThresholds": {
+      "additionalProperties": false,
+      "description": "``duplication.clone`` for copies of at least ``min_tokens`` tokens and ``min_lines``\nlines (D-079); ``medium`` from this many lines, ``low`` below (D-082).",
+      "properties": {
+        "min_tokens": {
+          "default": 75,
+          "minimum": 20,
+          "title": "Min Tokens",
+          "type": "integer"
+        },
+        "min_lines": {
+          "default": 8,
+          "minimum": 1,
+          "title": "Min Lines",
+          "type": "integer"
+        },
+        "medium": {
+          "default": 30,
+          "minimum": 1,
+          "title": "Medium",
+          "type": "integer"
+        }
+      },
+      "title": "DuplicationThresholds",
       "type": "object"
     },
     "Ecosystem": {
@@ -571,6 +675,13 @@
             }
           ],
           "default": null
+        },
+        "related": {
+          "items": {
+            "$ref": "#/$defs/Location"
+          },
+          "title": "Related",
+          "type": "array"
         }
       },
       "required": [
@@ -1298,6 +1409,14 @@
             "low": 10
           }
         },
+        "duplication": {
+          "$ref": "#/$defs/DuplicationThresholds",
+          "default": {
+            "min_tokens": 75,
+            "min_lines": 8,
+            "medium": 30
+          }
+        },
         "fat_controller": {
           "$ref": "#/$defs/FatClassThresholds",
           "default": {
@@ -1380,8 +1499,8 @@
   "description": "The full result of ``devlens analyze``.",
   "properties": {
     "schema_version": {
-      "const": "1.5",
-      "default": "1.5",
+      "const": "1.6",
+      "default": "1.6",
       "title": "Schema Version",
       "type": "string"
     },
@@ -1464,6 +1583,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/Configuration"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "duplication": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Duplication"
         },
         {
           "type": "null"

@@ -35,7 +35,8 @@ input always gives the same report. Nothing from the analyzed repository is ever
 | **Layers** | Your architecture as layers in a [`devlens.toml`](https://github.com/JoaoAlves20/DevLens/blob/main/docs/configuration.md) (controllers → services → models) and every import that goes up a layer; Rails applications get a minimal rule out of the box (models must not depend on controllers, helpers or views) |
 | **Rails** | Rails versions past their support (from `Gemfile.lock`), fat controllers and models, controller actions with too much logic |
 | **Diagrams** | `devlens diagram`: the architecture as Mermaid or Graphviz, folders and the imports between them, with cycles, layers and violations highlighted |
-| **Findings** | Cycles, layer violations, god modules, overly complex functions, Rails problems, large files, missing hygiene items and lockfiles, manifests that cannot be read, each with a severity and a location. Every threshold can be changed in `devlens.toml` |
+| **Duplication** | Copied code in Python, JavaScript / TypeScript and Ruby, also when the identifiers were renamed: how much of the code is repeated, and every group of copies with all its locations |
+| **Findings** | Cycles, layer violations, god modules, overly complex functions, duplicated code, Rails problems, large files, missing hygiene items and lockfiles, manifests that cannot be read, each with a severity and a location. Every threshold can be changed in `devlens.toml` |
 
 The terminal shows a summary; `--format json` gives the full report, described in
 [docs/report-format.md](https://github.com/JoaoAlves20/DevLens/blob/main/docs/report-format.md) and validated by a
@@ -181,33 +182,43 @@ renders Mermaid; red arrows close a cycle, dashed orange ones break a layer rule
 ```mermaid
 flowchart TB
   n0["scripts<br/><small>2 files</small>"]
-  n1["src/devlens<br/><small>7 files</small>"]
+  n1["src/devlens<br/><small>9 files</small>"]
   n2["src/devlens/architecture<br/><small>1 file</small>"]
-  n3["src/devlens/code<br/><small>7 files</small>"]
-  n4["src/devlens/ingest<br/><small>4 files</small>"]
-  n5["src/devlens/stack<br/><small>3 files</small>"]
-  n6["src/devlens/structure<br/><small>5 files</small>"]
-  n7["tests<br/><small>20 files</small>"]
+  n3["src/devlens/code<br/><small>8 files</small>"]
+  n4["src/devlens/duplication<br/><small>1 file</small>"]
+  n5["src/devlens/ingest<br/><small>4 files</small>"]
+  n6["src/devlens/rails<br/><small>1 file</small>"]
+  n7["src/devlens/stack<br/><small>3 files</small>"]
+  n8["src/devlens/structure<br/><small>5 files</small>"]
+  n9["tests<br/><small>24 files</small>"]
   n0 -->|2| n1
-  n1 -->|1| n2
+  n1 -->|2| n2
   n1 -->|1| n3
-  n1 -->|3| n4
-  n1 -->|1| n5
+  n1 -->|1| n4
+  n1 -->|3| n5
   n1 -->|1| n6
-  n2 -->|1| n1
+  n1 -->|1| n7
+  n1 -->|2| n8
+  n2 -->|2| n1
   n2 -->|1| n3
-  n2 -->|1| n6
+  n2 -->|1| n8
   n3 -->|6| n1
-  n3 -->|5| n6
-  n4 -->|4| n1
-  n5 -->|3| n1
-  n6 -->|5| n1
-  n7 -->|19| n1
-  n7 -->|1| n2
-  n7 -->|11| n3
-  n7 -->|3| n4
-  n7 -->|2| n5
-  n7 -->|6| n6
+  n3 -->|5| n8
+  n4 -->|1| n1
+  n4 -->|1| n3
+  n5 -->|4| n1
+  n6 -->|1| n1
+  n6 -->|1| n7
+  n7 -->|3| n1
+  n8 -->|5| n1
+  n9 -->|29| n1
+  n9 -->|1| n2
+  n9 -->|13| n3
+  n9 -->|1| n4
+  n9 -->|3| n5
+  n9 -->|1| n6
+  n9 -->|3| n7
+  n9 -->|6| n8
 ```
 
 ## Coming next
@@ -215,7 +226,6 @@ flowchart TB
 | Area | What DevLens will report |
 |---|---|
 | **History** | Churn, ownership and hotspots (files that change often and are complex), from Git history |
-| **Duplication** | Copy-pasted code, including clones with renamed identifiers |
 | **Dependencies** | Known vulnerabilities (OSV.dev), outdated packages, licenses |
 | **Report** | Health score, Markdown / HTML / SARIF reports |
 | **Web UI** | `devlens serve`: a local dashboard in a dark, graph-centric "HUD" style ([visual direction](https://github.com/JoaoAlves20/DevLens/blob/main/docs/design/visual-direction.md)) with an interactive graph, treemap and dependency matrix |
@@ -306,7 +316,8 @@ mesmo relatório. Nada do repositório analisado é executado.
 | **Camadas** | A sua arquitetura como camadas num [`devlens.toml`](https://github.com/JoaoAlves20/DevLens/blob/main/docs/configuration.md) (controllers → services → models) e cada import que sobe uma camada; aplicações Rails já vêm com uma regra mínima (models não podem depender de controllers, helpers ou views) |
 | **Rails** | Versões do Rails sem suporte (pelo `Gemfile.lock`), controllers e models inchados, actions de controller com lógica demais |
 | **Diagramas** | `devlens diagram`: a arquitetura em Mermaid ou Graphviz, pastas e os imports entre elas, com ciclos, camadas e violações destacados |
-| **Achados** | Ciclos, violações de camadas, "god modules", funções complexas demais, problemas de Rails, arquivos grandes, itens de higiene e lockfiles ausentes, manifestos que não podem ser lidos, cada um com severidade e localização. Todos os limites podem ser mudados no `devlens.toml` |
+| **Duplicação** | Código copiado em Python, JavaScript / TypeScript e Ruby, mesmo com os identificadores renomeados: quanto do código se repete, e cada grupo de cópias com todos os lugares |
+| **Achados** | Ciclos, violações de camadas, "god modules", funções complexas demais, código duplicado, problemas de Rails, arquivos grandes, itens de higiene e lockfiles ausentes, manifestos que não podem ser lidos, cada um com severidade e localização. Todos os limites podem ser mudados no `devlens.toml` |
 
 O terminal mostra um resumo; `--format json` gera o relatório completo, descrito em
 [docs/report-format.md](https://github.com/JoaoAlves20/DevLens/blob/main/docs/report-format.md) (em inglês) e validado por um
@@ -454,33 +465,43 @@ regra de camadas):
 ```mermaid
 flowchart TB
   n0["scripts<br/><small>2 files</small>"]
-  n1["src/devlens<br/><small>7 files</small>"]
+  n1["src/devlens<br/><small>9 files</small>"]
   n2["src/devlens/architecture<br/><small>1 file</small>"]
-  n3["src/devlens/code<br/><small>7 files</small>"]
-  n4["src/devlens/ingest<br/><small>4 files</small>"]
-  n5["src/devlens/stack<br/><small>3 files</small>"]
-  n6["src/devlens/structure<br/><small>5 files</small>"]
-  n7["tests<br/><small>20 files</small>"]
+  n3["src/devlens/code<br/><small>8 files</small>"]
+  n4["src/devlens/duplication<br/><small>1 file</small>"]
+  n5["src/devlens/ingest<br/><small>4 files</small>"]
+  n6["src/devlens/rails<br/><small>1 file</small>"]
+  n7["src/devlens/stack<br/><small>3 files</small>"]
+  n8["src/devlens/structure<br/><small>5 files</small>"]
+  n9["tests<br/><small>24 files</small>"]
   n0 -->|2| n1
-  n1 -->|1| n2
+  n1 -->|2| n2
   n1 -->|1| n3
-  n1 -->|3| n4
-  n1 -->|1| n5
+  n1 -->|1| n4
+  n1 -->|3| n5
   n1 -->|1| n6
-  n2 -->|1| n1
+  n1 -->|1| n7
+  n1 -->|2| n8
+  n2 -->|2| n1
   n2 -->|1| n3
-  n2 -->|1| n6
+  n2 -->|1| n8
   n3 -->|6| n1
-  n3 -->|5| n6
-  n4 -->|4| n1
-  n5 -->|3| n1
-  n6 -->|5| n1
-  n7 -->|19| n1
-  n7 -->|1| n2
-  n7 -->|11| n3
-  n7 -->|3| n4
-  n7 -->|2| n5
-  n7 -->|6| n6
+  n3 -->|5| n8
+  n4 -->|1| n1
+  n4 -->|1| n3
+  n5 -->|4| n1
+  n6 -->|1| n1
+  n6 -->|1| n7
+  n7 -->|3| n1
+  n8 -->|5| n1
+  n9 -->|29| n1
+  n9 -->|1| n2
+  n9 -->|13| n3
+  n9 -->|1| n4
+  n9 -->|3| n5
+  n9 -->|1| n6
+  n9 -->|3| n7
+  n9 -->|6| n8
 ```
 
 ## O que vem a seguir
@@ -488,7 +509,6 @@ flowchart TB
 | Área | O que o DevLens vai reportar |
 |---|---|
 | **Histórico** | Churn, autoria e hotspots (arquivos que mudam muito e são complexos), a partir do histórico do Git |
-| **Duplicação** | Código copiado e colado, inclusive clones com identificadores renomeados |
 | **Dependências** | Vulnerabilidades conhecidas (OSV.dev), pacotes desatualizados, licenças |
 | **Relatório** | Nota de saúde, relatórios em Markdown / HTML / SARIF |
 | **Interface web** | `devlens serve`: um painel local no estilo "HUD" escuro, centrado no grafo ([direção visual](https://github.com/JoaoAlves20/DevLens/blob/main/docs/design/visual-direction.md)), com grafo interativo, treemap e matriz de dependências |
