@@ -6,11 +6,12 @@ all read this same structure.
 
 - Models: [`src/devlens/report.py`](../src/devlens/report.py)
 - JSON Schema: [`schema/report.schema.json`](../schema/report.schema.json)
-- Current `schema_version`: **1.7** (1.1 added `structure` and the `language`, `origin`
+- Current `schema_version`: **1.8** (1.1 added `structure` and the `language`, `origin`
   and `lines` of each file; 1.2 added `stack`; 1.3 added `graph`, the `functions` of each
   file and the `gitignored` skip reason; 1.4 added `architecture` and the `type_only` flag of
   each import; 1.5 added `configuration` and the `locked` version of each dependency; 1.6 added
-  `duplication` and the `related` places of each finding; 1.7 added `dependencies`)
+  `duplication` and the `related` places of each finding; 1.7 added `dependencies`;
+  1.8 added `history`)
 
 ## Versioning
 
@@ -40,6 +41,7 @@ Consumers should check `schema_version` and accept any `1.x` version.
 | `configuration` | The `devlens.toml` in effect: thresholds and layers (see below) |
 | `duplication` | Repeated code: how much, and every group of copies (see below) |
 | `dependencies` | Exact versions in use, known vulnerabilities, updates and licenses (see below) |
+| `history` | Changes and authors of every file, and the hotspots, from the Git history (see below) |
 | `findings` | Problems and observations (see below) |
 
 Paths are always relative to the repository root and use `/`, on every operating system.
@@ -442,6 +444,48 @@ The exact versions in use and what is known about them (D-084 – D-089).
 The answers change as vulnerabilities and versions are published, so this is the one section
 that may differ between two analyses of the same commit. Use `--offline` for identical reports.
 
+## History
+
+What the Git history of a period says about the files that exist today (D-090 – D-095). `null`
+when the source is not a Git repository or with `--history off`.
+
+```json
+{
+  "status": "complete",
+  "problem": null,
+  "since": "2025-12-21T15:34:11Z",
+  "until": "2026-12-21T15:34:11Z",
+  "commits": 757,
+  "bot_commits": 7,
+  "authors": 56,
+  "files": [
+    {
+      "path": "app/models/story.rb",
+      "commits": 79,
+      "last_change": "2026-12-18T14:02:51Z",
+      "authors": 2,
+      "top_authors": [
+        { "name": "Ana", "commits": 60, "share": 0.7595 },
+        { "name": "Bia", "commits": 19, "share": 0.2405 }
+      ]
+    }
+  ],
+  "hotspots": [
+    { "path": "app/models/story.rb", "commits": 79, "max_complexity": 17, "score": 1343 }
+  ]
+}
+```
+
+| Field | Description |
+|---|---|
+| `status`, `problem` | `complete`; `partial`: a local shallow clone without all the commits of the period; `failed`: the history could not be downloaded or read. `problem` says why |
+| `since`, `until` | The period: by default the year before the analyzed commit, not before today. `since` is `null` with `--history all` |
+| `commits`, `authors` | Commits of people, without merges, and how many people made them. Commits with the same name or the same e-mail address are one person |
+| `bot_commits` | Commits of authors with `[bot]` in their name or address: they count nowhere else (D-095) |
+| `files` | Every file that changed in the period, sorted by path. A file moved without changes keeps its history, and the move is not a change (D-091) |
+| `files[].top_authors` | At most three, by commits; `share` is of the commits of the file. Names only, never e-mail addresses (D-093) |
+| `hotspots` | Every file with functions that changed: `score` is `commits` × `max_complexity`, highest first (D-092) |
+
 ## Findings
 
 ```json
@@ -475,6 +519,7 @@ that may differ between two analyses of the same commit. Use `--offline` for ide
 | `code.complex-function` | `medium` above 20, `high` above 40 | A function's cyclomatic complexity (D-068); `location` is the function |
 | `architecture.layer-violation` | `medium` | A file imports a file of a layer above its own (D-069); `location` is the first import |
 | `duplication.clone` | `low`, `medium` from 30 lines | A group of `duplication.clones`: at least 75 tokens and 8 lines (D-079, D-082), test files included (D-080); `location` is the first copy, `related` the others |
+| `history.hotspot` | `low` from 10 commits with a complexity above 15, `medium` from 20 above 20 | A file that changes often and is complex (D-092); `location` is its most complex function |
 | `deps.vulnerable` | The worst vulnerability's | A package version with known vulnerabilities, direct or transitive (D-089); `location` is its line in the lockfile, `related` the other lockfiles that have it. The severity is the advisory's, else its CVSS v3 score, else `medium` |
 | `deps.outdated` | `low` | A lockfile (or manifest) with direct dependencies at least one major version behind (D-088) |
 | `deps.unread-lockfile` | `low` | A lockfile is invalid or larger than `--max-file-size`: its packages were not checked (D-085) |

@@ -7,6 +7,13 @@ project uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Git history (Day 12): the new `history` section of the report (schema 1.8) with the commits,
+  the last change and the main authors of every file in the last year, and the hotspots: files
+  that change a lot and are complex (D-090 - D-095). Reports have author names, never e-mail
+  addresses.
+- Finding `history.hotspot`; its thresholds are in `devlens.toml` (`hotspot`).
+- `devlens analyze --history DAYS|all|off`. **By default DevLens now also downloads the list of
+  commits of the last year of a remote repository**, without the old contents of the files.
 - Dependency analysis (Day 11): the new `dependencies` section of the report (schema 1.7) with
   every exact version in use, direct and transitive, its known vulnerabilities (OSV.dev) and,
   for direct packages, the latest version and the license (D-084 - D-089).

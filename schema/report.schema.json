@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.7.json",
+  "$id": "https://github.com/JoaoAlves20/DevLens/schema/report-1.8.json",
   "$defs": {
     "Architecture": {
       "additionalProperties": false,
@@ -34,6 +34,34 @@
         "cycles"
       ],
       "title": "Architecture",
+      "type": "object"
+    },
+    "AuthorShare": {
+      "additionalProperties": false,
+      "description": "One author of a file. Reports have names, never e-mail addresses (D-093).",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "commits": {
+          "minimum": 1,
+          "title": "Commits",
+          "type": "integer"
+        },
+        "share": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Share",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "commits",
+        "share"
+      ],
+      "title": "AuthorShare",
       "type": "object"
     },
     "Check": {
@@ -189,6 +217,16 @@
               "medium": 30,
               "min_lines": 8,
               "min_tokens": 75
+            },
+            "hotspot": {
+              "low": {
+                "commits": 10,
+                "complexity": 15
+              },
+              "medium": {
+                "commits": 20,
+                "complexity": 20
+              }
             },
             "fat_controller": {
               "low": {
@@ -627,6 +665,47 @@
       "title": "FileEntry",
       "type": "object"
     },
+    "FileHistory": {
+      "additionalProperties": false,
+      "description": "How often a file changed in the period, and who changed it (D-091, D-093).",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "commits": {
+          "minimum": 1,
+          "title": "Commits",
+          "type": "integer"
+        },
+        "last_change": {
+          "format": "date-time",
+          "title": "Last Change",
+          "type": "string"
+        },
+        "authors": {
+          "minimum": 1,
+          "title": "Authors",
+          "type": "integer"
+        },
+        "top_authors": {
+          "items": {
+            "$ref": "#/$defs/AuthorShare"
+          },
+          "title": "Top Authors",
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "commits",
+        "last_change",
+        "authors",
+        "top_authors"
+      ],
+      "title": "FileHistory",
+      "type": "object"
+    },
     "FileMetrics": {
       "additionalProperties": false,
       "description": "Day 8: how one file of the import graph is coupled (D-065, D-066).",
@@ -900,6 +979,179 @@
         "external"
       ],
       "title": "Graph",
+      "type": "object"
+    },
+    "History": {
+      "additionalProperties": false,
+      "description": "Day 12: the Git history of a period that ends at the analyzed commit (D-090). Merges do\nnot count.",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/HistoryStatus"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Problem"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Since"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Until"
+        },
+        "commits": {
+          "minimum": 0,
+          "title": "Commits",
+          "type": "integer"
+        },
+        "bot_commits": {
+          "minimum": 0,
+          "title": "Bot Commits",
+          "type": "integer"
+        },
+        "authors": {
+          "minimum": 0,
+          "title": "Authors",
+          "type": "integer"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/FileHistory"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "hotspots": {
+          "items": {
+            "$ref": "#/$defs/Hotspot"
+          },
+          "title": "Hotspots",
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "commits",
+        "bot_commits",
+        "authors",
+        "files",
+        "hotspots"
+      ],
+      "title": "History",
+      "type": "object"
+    },
+    "HistoryStatus": {
+      "description": "Whether the Git history of the period was read.",
+      "enum": [
+        "complete",
+        "partial",
+        "failed"
+      ],
+      "title": "HistoryStatus",
+      "type": "string"
+    },
+    "Hotspot": {
+      "additionalProperties": false,
+      "description": "A file with functions that changed in the period (D-092).",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "commits": {
+          "minimum": 1,
+          "title": "Commits",
+          "type": "integer"
+        },
+        "max_complexity": {
+          "minimum": 1,
+          "title": "Max Complexity",
+          "type": "integer"
+        },
+        "score": {
+          "minimum": 1,
+          "title": "Score",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "commits",
+        "max_complexity",
+        "score"
+      ],
+      "title": "Hotspot",
+      "type": "object"
+    },
+    "HotspotLimits": {
+      "additionalProperties": false,
+      "description": "At least ``commits`` commits in the period *and* a function above ``complexity``.",
+      "properties": {
+        "commits": {
+          "minimum": 1,
+          "title": "Commits",
+          "type": "integer"
+        },
+        "complexity": {
+          "minimum": 1,
+          "title": "Complexity",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "commits",
+        "complexity"
+      ],
+      "title": "HotspotLimits",
+      "type": "object"
+    },
+    "HotspotThresholds": {
+      "additionalProperties": false,
+      "description": "``history.hotspot`` (D-092).",
+      "properties": {
+        "low": {
+          "$ref": "#/$defs/HotspotLimits",
+          "default": {
+            "commits": 10,
+            "complexity": 15
+          }
+        },
+        "medium": {
+          "$ref": "#/$defs/HotspotLimits",
+          "default": {
+            "commits": 20,
+            "complexity": 20
+          }
+        }
+      },
+      "title": "HotspotThresholds",
       "type": "object"
     },
     "HygieneCheck": {
@@ -1567,6 +1819,19 @@
             "medium": 30
           }
         },
+        "hotspot": {
+          "$ref": "#/$defs/HotspotThresholds",
+          "default": {
+            "low": {
+              "commits": 10,
+              "complexity": 15
+            },
+            "medium": {
+              "commits": 20,
+              "complexity": 20
+            }
+          }
+        },
         "fat_controller": {
           "$ref": "#/$defs/FatClassThresholds",
           "default": {
@@ -1747,8 +2012,8 @@
   "description": "The full result of ``devlens analyze``.",
   "properties": {
     "schema_version": {
-      "const": "1.7",
-      "default": "1.7",
+      "const": "1.8",
+      "default": "1.8",
       "title": "Schema Version",
       "type": "string"
     },
@@ -1853,6 +2118,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/DependencyAnalysis"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "history": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/History"
         },
         {
           "type": "null"

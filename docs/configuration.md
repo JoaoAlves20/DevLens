@@ -77,6 +77,7 @@ When each rule reports a finding. Every key is optional; what is not set keeps i
 | `complex_function` | `{ medium = 20, high = 40 }` | `code.complex-function` **above** these complexities (D-068) |
 | `complex_action` | `{ low = 10 }` | `rails.complex-action` above this complexity (D-074) |
 | `duplication` | `{ min_tokens = 75, min_lines = 8, medium = 30 }` | `duplication.clone` for copies of at least `min_tokens` tokens (20 or more) **and** `min_lines` lines (D-079); `medium` **from** this many lines, `low` below (D-082) |
+| `hotspot` | `low = { commits = 10, complexity = 15 }`, `medium = { commits = 20, complexity = 20 }` | `history.hotspot` **from** this many commits in the period with a function **above** this complexity (D-092) |
 | `fat_controller` | `low = { lines = 200, methods = 20 }`, `medium = { lines = 400, methods = 40 }` | `rails.fat-controller` above either value (D-073) |
 | `fat_model` | `low = { lines = 300, methods = 30 }`, `medium = { lines = 600, methods = 60 }` | `rails.fat-model` above either value (D-073) |
 

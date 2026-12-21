@@ -38,7 +38,8 @@ published; `--offline` skips them). Nothing from the analyzed repository is ever
 | **Diagrams** | `devlens diagram`: the architecture as Mermaid or Graphviz, folders and the imports between them, with cycles, layers and violations highlighted |
 | **Duplication** | Copied code in Python, JavaScript / TypeScript and Ruby, also when the identifiers were renamed: how much of the code is repeated, and every group of copies with all its locations |
 | **Dependencies** | The exact versions in `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `uv.lock`, `poetry.lock` and `Gemfile.lock`: known vulnerabilities ([OSV.dev](https://osv.dev)) of direct and transitive packages with the version that fixes them, how far behind the direct ones are, and their licenses. What cannot be checked is listed |
-| **Findings** | Vulnerable and outdated packages, cycles, layer violations, god modules, overly complex functions, duplicated code, Rails problems, large files, missing hygiene items and lockfiles, manifests that cannot be read, each with a severity and a location. Every threshold can be changed in `devlens.toml` |
+| **Git history** | How often each file changed in the last year, who changed it, and the **hotspots**: files that change a lot and are complex, where a refactoring pays off most. Names only, never e-mail addresses |
+| **Findings** | Vulnerable and outdated packages, hotspots, cycles, layer violations, god modules, overly complex functions, duplicated code, Rails problems, large files, missing hygiene items and lockfiles, manifests that cannot be read, each with a severity and a location. Every threshold can be changed in `devlens.toml` |
 
 The terminal shows a summary; `--format json` gives the full report, described in
 [docs/report-format.md](https://github.com/JoaoAlves20/DevLens/blob/main/docs/report-format.md) and validated by a
@@ -83,6 +84,7 @@ devlens analyze ./my-project                    # a local folder
 devlens analyze ./my-project -o report.json     # the full report saved as JSON
 devlens analyze owner/repo --format json | jq . # JSON on stdout (progress goes to stderr)
 devlens analyze ./my-project --offline          # no online check of the dependencies
+devlens analyze owner/repo --history 90         # only the last 90 days of Git history
 devlens analyze ./my-project -c rules.toml      # your own configuration instead of the repo's
 devlens diagram owner/repo                      # the architecture as a Mermaid diagram
 devlens diagram report.json -f dot -o arch.dot  # Graphviz, from a saved report
@@ -98,6 +100,7 @@ devlens info                                    # what this version analyzes
 | `--max-file-size` | `1MB` | Larger files are listed but not parsed |
 | `--timeout` | `300` | Seconds allowed for cloning |
 | `--offline` | | Do not look up vulnerabilities, latest versions and licenses online |
+| `--history` | `365` | Git history to read, in days before the analyzed commit; `all` or `off` |
 | `-c`, `--config` | | A `devlens.toml` to use instead of the repository's own ([configuration](https://github.com/JoaoAlves20/DevLens/blob/main/docs/configuration.md)) |
 
 `devlens diagram` takes the same options, plus `--format mermaid|dot`, `--depth N` (folder
@@ -106,6 +109,7 @@ nodes) and `-o file`.
 
 **Safe by design** ([ADR 0006](https://github.com/JoaoAlves20/DevLens/blob/main/docs/adr/0006-safe-repository-ingestion.md)):
 - Remote repositories are cloned shallowly into a temporary folder that is deleted afterwards.
+- For the history, only the commits and the names of the files they changed are downloaded, not the old contents.
 - The clone runs without hooks, submodules, LFS or your Git credentials.
 - Files are read as data and never executed.
 - In a local Git repository, files ignored by `.gitignore` are skipped.
@@ -328,7 +332,8 @@ mesmo relatório (só as checagens online das dependências acompanham o que é 
 | **Diagramas** | `devlens diagram`: a arquitetura em Mermaid ou Graphviz, pastas e os imports entre elas, com ciclos, camadas e violações destacados |
 | **Duplicação** | Código copiado em Python, JavaScript / TypeScript e Ruby, mesmo com os identificadores renomeados: quanto do código se repete, e cada grupo de cópias com todos os lugares |
 | **Dependências** | As versões exatas de `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `uv.lock`, `poetry.lock` e `Gemfile.lock`: vulnerabilidades conhecidas ([OSV.dev](https://osv.dev)) de pacotes diretos e transitivos com a versão que corrige, o quanto os diretos estão atrasados e as licenças deles. O que não dá para checar é listado |
-| **Achados** | Pacotes vulneráveis e desatualizados, ciclos, violações de camadas, "god modules", funções complexas demais, código duplicado, problemas de Rails, arquivos grandes, itens de higiene e lockfiles ausentes, manifestos que não podem ser lidos, cada um com severidade e localização. Todos os limites podem ser mudados no `devlens.toml` |
+| **Histórico do Git** | Quantas vezes cada arquivo mudou no último ano, quem mudou, e os **pontos críticos** (hotspots): arquivos que mudam muito e são complexos, onde refatorar rende mais. Só nomes, nunca e-mails |
+| **Achados** | Pacotes vulneráveis e desatualizados, pontos críticos, ciclos, violações de camadas, "god modules", funções complexas demais, código duplicado, problemas de Rails, arquivos grandes, itens de higiene e lockfiles ausentes, manifestos que não podem ser lidos, cada um com severidade e localização. Todos os limites podem ser mudados no `devlens.toml` |
 
 O terminal mostra um resumo; `--format json` gera o relatório completo, descrito em
 [docs/report-format.md](https://github.com/JoaoAlves20/DevLens/blob/main/docs/report-format.md) (em inglês) e validado por um
@@ -374,6 +379,7 @@ devlens analyze ./meu-projeto                   # uma pasta local
 devlens analyze ./meu-projeto -o relatorio.json # o relatório completo salvo em JSON
 devlens analyze dono/repo --format json | jq .  # JSON na saída padrão (o progresso vai para o stderr)
 devlens analyze ./meu-projeto --offline         # sem checagem online das dependências
+devlens analyze owner/repo --history 90         # só os últimos 90 dias do histórico do Git
 devlens analyze ./meu-projeto -c regras.toml    # a sua configuração no lugar da do repositório
 devlens diagram dono/repo                       # a arquitetura como diagrama Mermaid
 devlens diagram relatorio.json -f dot -o arq.dot # Graphviz, a partir de um relatório salvo
@@ -389,6 +395,7 @@ devlens info                                    # o que esta versão analisa
 | `--max-file-size` | `1MB` | Arquivos maiores são listados, mas não analisados |
 | `--timeout` | `300` | Segundos permitidos para o clone |
 | `--offline` | | Não consulta vulnerabilidades, últimas versões e licenças online |
+| `--history` | `365` | Histórico do Git a ler, em dias antes do commit analisado; `all` (tudo) ou `off` (nada) |
 | `-c`, `--config` | | Um `devlens.toml` para usar no lugar do do repositório ([configuração](https://github.com/JoaoAlves20/DevLens/blob/main/docs/configuration.md)) |
 
 O `devlens diagram` aceita as mesmas opções, mais `--format mermaid|dot`, `--depth N` (níveis
@@ -397,6 +404,7 @@ nós) e `-o arquivo`.
 
 **Seguro por padrão** ([ADR 0006](https://github.com/JoaoAlves20/DevLens/blob/main/docs/adr/0006-safe-repository-ingestion.md)):
 - Repositórios remotos são clonados de forma rasa numa pasta temporária, apagada no final.
+- Do histórico, só são baixados os commits e os nomes dos arquivos que eles mudaram, não os conteúdos antigos.
 - O clone roda sem hooks, submódulos, LFS ou as suas credenciais do Git.
 - Os arquivos são lidos como dados e nunca executados.
 - Num repositório Git local, o que o `.gitignore` ignora é pulado.

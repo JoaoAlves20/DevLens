@@ -19,7 +19,7 @@ from rich.table import Table
 from rich.tree import Tree
 
 from devlens import __version__
-from devlens.analyze import DEFAULT_LIMITS, MB, analyze
+from devlens.analyze import DEFAULT_HISTORY, DEFAULT_LIMITS, MB, HistoryPeriod, analyze
 from devlens.config import parse_size as _parse_size
 from devlens.diagram import DiagramFormat, render
 from devlens.errors import DevLensError
@@ -34,6 +34,8 @@ from devlens.report import (
     FileEntry,
     FileStatus,
     Graph,
+    History,
+    HistoryStatus,
     HygieneStatus,
     ImportKind,
     Report,
@@ -49,6 +51,8 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
+#: A century: what matters is that the date stays valid.
+MAX_HISTORY_DAYS = 36_500
 console = Console()
 err_console = Console(stderr=True)
 
@@ -65,6 +69,20 @@ def parse_size(text: str) -> int:
     except ValueError as error:
         message = str(error)
         raise typer.BadParameter(message[0].upper() + message[1:] + ".") from None
+
+
+def parse_history(text: str) -> HistoryPeriod:
+    """``"90"`` -> days of history; ``all`` and ``off`` are the whole history and none."""
+    value = text.strip().lower()
+    if value == "all":
+        return "all"
+    if value == "off":
+        return None
+    if value.isdecimal() and 1 <= int(value) <= MAX_HISTORY_DAYS:
+        return int(value)
+    raise typer.BadParameter(
+        f"Use a number of days (1 to {MAX_HISTORY_DAYS}), 'all' or 'off'.", param_hint="--history"
+    )
 
 
 def _version_callback(value: bool) -> None:
@@ -141,6 +159,7 @@ def _run(
     max_file_size: str | None,
     *,
     offline: bool,
+    history: HistoryPeriod,
 ) -> Report:
     """Run the analysis; the limits typed on the command line win over any file (D-034)."""
     given = {
@@ -159,6 +178,7 @@ def _run(
                 explicit=chosen.keys(),
                 config_file=config_file,
                 offline=offline,
+                history=history,
                 progress=lambda m: status.update(f"{m}..."),
             )
     except DevLensError as error:
@@ -201,6 +221,17 @@ def analyze_command(
             ),
         ),
     ] = False,
+    history: Annotated[
+        str,
+        typer.Option(
+            "--history",
+            metavar="DAYS|all|off",
+            help=(
+                "Git history to read, in days before the analyzed commit: changes per file, "
+                "authors and hotspots."
+            ),
+        ),
+    ] = str(DEFAULT_HISTORY),
     max_size: MaxSizeOption = None,
     max_files: MaxFilesOption = None,
     timeout: TimeoutOption = None,
@@ -208,7 +239,16 @@ def analyze_command(
 ) -> None:
     """Analyze a repository and print a summary or write the report."""
     fmt = _resolve_format(output_format, output)
-    report = _run(source, config_file, max_size, max_files, timeout, max_file_size, offline=offline)
+    report = _run(
+        source,
+        config_file,
+        max_size,
+        max_files,
+        timeout,
+        max_file_size,
+        offline=offline,
+        history=parse_history(history),
+    )
 
     if fmt is OutputFormat.JSON:
         payload = report.model_dump_json(indent=2) + "\n"
@@ -260,9 +300,16 @@ def diagram_command(
     if saved.suffix.lower() == ".json" and saved.is_file():
         report = _load_report(saved)
     else:
-        # A diagram shows nothing about the dependencies: no reason to go online.
+        # A diagram shows nothing about the dependencies or the history: no reason to ask.
         report = _run(
-            source, config_file, max_size, max_files, timeout, max_file_size, offline=True
+            source,
+            config_file,
+            max_size,
+            max_files,
+            timeout,
+            max_file_size,
+            offline=True,
+            history=None,
         )
     try:
         text = render(report, diagram_format, depth)
@@ -346,6 +393,8 @@ def _print_summary(report: Report) -> None:
         _print_duplication(report.duplication)
     if report.dependencies and (report.dependencies.packages or report.dependencies.unchecked):
         _print_dependencies(report.dependencies)
+    if report.history:
+        _print_history(report.history)
     _print_findings(report)
     console.print("\n[dim]Use --format json for the full report.[/dim]")
 
@@ -679,6 +728,43 @@ def _print_dependencies(analysis: DependencyAnalysis) -> None:
         console.print(table)
 
 
+def _print_history(history: History) -> None:
+    """Day 12: how active the repository was, and the files that change a lot and are complex."""
+    console.print()
+    if history.status is HistoryStatus.FAILED:
+        problem = escape(history.problem or "unknown problem")
+        console.print(f"[bold]History[/bold]  [yellow]not read[/yellow]: {problem}")
+        return
+    period = f"since {history.since:%Y-%m-%d}" if history.since else "whole history"
+    bots = f", and {history.bot_commits:,} of bots left out" if history.bot_commits else ""
+    console.print(
+        f"[bold]History[/bold]  {period}: {_plural(history.commits, 'commit')} by "
+        f"{_plural(history.authors, 'author')}{bots}"
+    )
+    if history.problem:
+        console.print(f"  [yellow]incomplete: {escape(history.problem)}[/yellow]")
+    spots = [s for s in history.hotspots if s.commits > 1][:TOP_FILES]
+    if not spots:
+        return
+    by_path = {f.path: f for f in history.files}
+    table = Table(title="Hotspots", title_justify="left", title_style="bold")
+    table.add_column("File")
+    table.add_column("Commits", justify="right")
+    table.add_column("Complexity", justify="right")
+    table.add_column("Main author")
+    for spot in spots:
+        file = by_path[spot.path]
+        top = file.top_authors[0]
+        others = f", {_plural(file.authors - 1, 'other')}" if file.authors > 1 else ""
+        table.add_row(
+            escape(spot.path),
+            str(spot.commits),
+            str(spot.max_complexity),
+            escape(f"{top.name} {top.share:.0%}{others}"),
+        )
+    console.print(table)
+
+
 def _checked(check: Check, result: str) -> str:
     """``result``, unless the check was not done: "none" must mean that somebody looked."""
     if check.status is CheckStatus.COMPLETE:
@@ -738,4 +824,5 @@ def info() -> None:
     console.print("  diagram: Mermaid and Graphviz architecture diagrams")
     console.print("  duplication: copied code, also with renamed identifiers")
     console.print("  dependencies: known vulnerabilities (OSV.dev), outdated packages, licenses")
-    console.print("Next: Git history: churn, ownership and hotspots.")
+    console.print("  history: changes per file, authors and hotspots from the Git history")
+    console.print("Next: health score and Markdown / HTML / SARIF reports.")
