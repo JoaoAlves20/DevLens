@@ -28,6 +28,15 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("devlens.dependencies.HttpClient", NoNetwork)
 
 
+@pytest.fixture(autouse=True)
+def own_cache(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Tests never touch the user's cache, nor ask a server for its latest commit."""
+    folder = tmp_path_factory.mktemp("cache")
+    monkeypatch.setenv("DEVLENS_CACHE_DIR", str(folder))
+    monkeypatch.setattr("devlens.ingest.git.remote_head", lambda _url: None)
+    return folder
+
+
 def run_git(repo: Path, *args: str) -> str:
     env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
     result = subprocess.run(

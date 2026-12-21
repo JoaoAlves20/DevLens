@@ -20,6 +20,7 @@ from typing import Literal
 
 from devlens import __version__, config
 from devlens.architecture import analyze_architecture
+from devlens.cache import ReportCache, cache_key
 from devlens.code import analyze_code
 from devlens.config import ConfigError, ConfigFile, LimitRequest
 from devlens.dependencies import DependencyChecks
@@ -29,11 +30,12 @@ from devlens.history import analyze_history
 from devlens.ingest import git
 from devlens.ingest.source import LocalSource, RemoteSource, parse_source
 from devlens.ingest.walker import walk
-from devlens.rails import RAILS_LAYERS, analyze_rails, is_rails
+from devlens.rails import RAILS_LAYERS, analyze_rails, is_rails, support_changed
 from devlens.report import (
     Configuration,
     Dependency,
     Finding,
+    HistoryStatus,
     Limits,
     Location,
     Report,
@@ -74,6 +76,7 @@ def analyze(
     config_file: Path | None = None,
     offline: bool = False,
     history: HistoryPeriod = DEFAULT_HISTORY,
+    cache: ReportCache | None = None,
     progress: Progress | None = None,
     cwd: Path | None = None,
 ) -> Report:
@@ -85,6 +88,8 @@ def analyze(
     ``offline`` skips the online checks of the dependencies (D-084); a remote repository is
     still cloned.
     ``history`` is how much of the Git history to read (D-090); ``None`` skips it.
+    ``cache`` keeps the reports of remote repositories, to reuse them for the same commit
+    (D-104).
     """
     say = progress or (lambda _message: None)
     chosen = frozenset(explicit) if explicit is not None else frozenset()
@@ -112,17 +117,72 @@ def analyze(
         )
 
     assert isinstance(source, RemoteSource)
+
+    def key(commit: str) -> str:
+        return cache_key(
+            source.url,
+            commit,
+            (request.values, sorted(request.explicit), option, settings.option_path, history),
+        )
+
+    if cache:
+        say(f"Looking for the latest commit of {source.url}")
+        head = git.remote_head(source.url)
+        saved = cache.load(key(head[0])) if head else None
+        if head and saved and (again := _check_again(saved, head[1], settings, say)):
+            cache.reused = saved.generated_at
+            return again
+
     with _temporary_dir() as workdir:
         checkout = workdir / "repo"
         say(f"Cloning {source.url}")
         git.clone(source.url, checkout, timeout=request.values.timeout_seconds)
-        return _analyze_dir(
+        report = _analyze_dir(
             checkout,
             Source(kind="remote", location=source.url),
             request,
             replace(settings, cloned=True),
             say,
         )
+    # The history may fail for a reason that is gone next time.
+    whole = report.history is None or report.history.status is HistoryStatus.COMPLETE
+    if cache and report.source.commit and whole:
+        cache.store(key(report.source.commit), report)
+    return report
+
+
+#: The findings before the ones of the dependencies, in the order :func:`_analyze_files` uses.
+_BEFORE_DEPENDENCIES = ("config.", "structure.", "stack.", "deps.unread-lockfile")
+_ONLINE = ("deps.vulnerable", "deps.outdated")
+
+
+def _check_again(
+    saved: Report, branch: str | None, settings: _Settings, say: Progress
+) -> Report | None:
+    """The report of the same commit with today's answers about its dependencies (D-105);
+    ``None`` when the date changes something else in it."""
+    now = datetime.now(UTC).replace(microsecond=0)
+    if saved.dependencies is None or (
+        is_rails(saved.stack) and support_changed(saved.generated_at.date(), now.date())
+    ):
+        return None
+    checks = DependencyChecks.again(saved.dependencies, offline=settings.offline)
+    try:
+        dependencies, found = checks.result(say)
+    except BaseException:
+        checks.cancel()
+        raise
+    kept = [f for f in saved.findings if f.rule_id not in _ONLINE]
+    before = sum(f.rule_id.startswith(_BEFORE_DEPENDENCIES) for f in kept)
+    report = saved.model_copy(
+        update={
+            "generated_at": now,
+            "source": saved.source.model_copy(update={"branch": branch or saved.source.branch}),
+            "dependencies": dependencies,
+            "findings": [*kept[:before], *found, *kept[before:]],
+        }
+    )
+    return report.model_copy(update={"health": measure_health(report)})
 
 
 @dataclass(frozen=True)

@@ -73,6 +73,13 @@ finding. Its `[limits]` can only **lower** the limits in effect, never raise the
 third-party repository cannot lift the protection above. The user's own file, given with
 `--config`, and the command-line options are not restricted.
 
+### What stays on disk (added on Day 13, D-104)
+
+The clone is always deleted. The report of a remote repository stays in the user's cache folder
+(at most 200 MB), to be reused for the same commit: paths, metrics, findings and author names,
+never the content of the files. Before cloning, `git ls-remote` asks for the latest commit, with
+the same protections as the clone.
+
 ## Alternatives considered
 
 - **Basic policy** (shallow clone without hooks or submodules, no limits): less code,
