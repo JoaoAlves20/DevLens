@@ -81,7 +81,7 @@ def test_analyze_remote_uses_a_temporary_clone(
 ) -> None:
     cloned_into: list[Path] = []
 
-    def fake_clone(url: str, dest: Path, *, timeout: float) -> None:
+    def fake_clone(url: str, dest: Path, **_options: object) -> None:
         assert url == "https://github.com/owner/repo"
         shutil.copytree(git_repo, dest)
         cloned_into.append(dest)

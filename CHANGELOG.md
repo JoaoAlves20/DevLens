@@ -7,6 +7,9 @@ project uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `devlens serve` (Day 14): a local page, in English and Portuguese, to analyze repositories and
+  folders, follow and cancel the analyses, and keep their reports in a SQLite file until they are
+  deleted (D-109 - D-112). Only this computer can open it. See [docs/serve.md](docs/serve.md).
 - The HTML report is in English and Brazilian Portuguese: it opens in the language of the browser,
   and a button changes it (D-107, D-108). The other formats stay in English.
 

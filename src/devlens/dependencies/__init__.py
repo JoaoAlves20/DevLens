@@ -9,10 +9,12 @@ What cannot be checked is listed, never guessed.
 from __future__ import annotations
 
 import re
+import threading
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 
+from devlens import cancel as cancelling
 from devlens.dependencies.client import HttpClient
 from devlens.dependencies.osv import Key, find_vulnerabilities
 from devlens.dependencies.registries import Release, latest_releases
@@ -117,7 +119,9 @@ class DependencyChecks:
             self._online[0].cancel()
 
     def result(
-        self, progress: Callable[[str], None] | None = None
+        self,
+        progress: Callable[[str], None] | None = None,
+        cancel: threading.Event | None = None,
     ) -> tuple[DependencyAnalysis, list[Finding]]:
         vulnerabilities: dict[Key, list[Vulnerability]] = {}
         releases: dict[tuple[Ecosystem, str], Release] = {}
@@ -126,10 +130,10 @@ class DependencyChecks:
             _client, asked_osv, asked_registries = self._online
             if progress and not asked_osv.done():
                 progress("Checking known vulnerabilities (OSV.dev)")
-            vulnerabilities, osv_check = asked_osv.result()
+            vulnerabilities, osv_check = cancelling.result(asked_osv, cancel)
             if progress and not asked_registries.done():
                 progress("Looking up latest versions and licenses")
-            releases, registry_check = asked_registries.result()
+            releases, registry_check = cancelling.result(asked_registries, cancel)
             checks = osv_check, registry_check
 
         packages = []

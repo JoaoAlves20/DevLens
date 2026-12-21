@@ -112,6 +112,10 @@ devlens info                                    # what this version analyzes
 levels; by default the folders with the most imports are opened while the diagram fits 30
 nodes) and `-o file`.
 
+**In the browser:** `devlens serve` opens a local page to analyze repositories and folders, follow
+the progress and keep the reports, showing how the score of each project changed. Only this computer
+can open it ([details](https://github.com/JoaoAlves20/DevLens/blob/main/docs/serve.md)).
+
 **The same commit is analyzed once.** The report of a remote repository is kept in your cache
 folder (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` or `~/.cache/devlens`; change it
 with `DEVLENS_CACHE_DIR`): vite takes 32 s the first time and 6 s the next. The vulnerabilities and
@@ -253,7 +257,7 @@ flowchart TB
 
 | Area | What DevLens will report |
 |---|---|
-| **Web UI** | `devlens serve`: a local dashboard in a dark, graph-centric "HUD" style ([visual direction](https://github.com/JoaoAlves20/DevLens/blob/main/docs/design/visual-direction.md)) with an interactive graph, treemap and dependency matrix |
+| **Web UI** | The complete interface of `devlens serve`: a dashboard in a dark, graph-centric "HUD" style ([visual direction](https://github.com/JoaoAlves20/DevLens/blob/main/docs/design/visual-direction.md)) with an interactive graph, treemap and dependency matrix |
 | **CI** | A GitHub Action that comments on pull requests with the change in health score |
 
 ## Development
@@ -419,6 +423,10 @@ O `devlens diagram` aceita as mesmas opções, mais `--format mermaid|dot`, `--d
 de pasta; por padrão abre primeiro as pastas com mais imports, enquanto o diagrama couber em 30
 nós) e `-o arquivo`.
 
+**No navegador:** `devlens serve` abre uma página local para analisar repositórios e pastas,
+acompanhar o andamento e guardar os relatórios, mostrando como a nota de cada projeto mudou. Só este
+computador consegue abrir ([detalhes](https://github.com/JoaoAlves20/DevLens/blob/main/docs/serve.md), em inglês).
+
 **O mesmo commit só é analisado uma vez.** O relatório de um repositório remoto fica na sua pasta
 de cache (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` ou `~/.cache/devlens`; dá para
 mudar com `DEVLENS_CACHE_DIR`): o vite leva 32 s na primeira vez e 6 s na seguinte. As
@@ -561,7 +569,7 @@ flowchart TB
 
 | Área | O que o DevLens vai reportar |
 |---|---|
-| **Interface web** | `devlens serve`: um painel local no estilo "HUD" escuro, centrado no grafo ([direção visual](https://github.com/JoaoAlves20/DevLens/blob/main/docs/design/visual-direction.md)), com grafo interativo, treemap e matriz de dependências |
+| **Interface web** | A interface completa do `devlens serve`: um painel no estilo "HUD" escuro, centrado no grafo ([direção visual](https://github.com/JoaoAlves20/DevLens/blob/main/docs/design/visual-direction.md)), com grafo interativo, treemap e matriz de dependências |
 | **CI** | Uma GitHub Action que comenta nos pull requests a variação da nota de saúde |
 
 ## Desenvolvimento

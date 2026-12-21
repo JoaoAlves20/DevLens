@@ -3,3 +3,7 @@
 
 class DevLensError(Exception):
     """Base class for expected failures: bad input, a failed clone, a limit exceeded."""
+
+
+class AnalysisCancelledError(DevLensError):
+    """The caller asked the analysis to stop."""

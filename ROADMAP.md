@@ -24,7 +24,7 @@ The scope of a Day can change: when it does, the change is a decision recorded i
 | 11 | Dependencies: vulnerabilities (OSV.dev), outdated packages, licenses | v0.3.0 | [#13](https://github.com/JoaoAlves20/DevLens/issues/13) | Done |
 | 12 | Git history: churn, ownership, hotspots | v0.3.0 | [#14](https://github.com/JoaoAlves20/DevLens/issues/14) | Done |
 | 13 | Health score, Markdown / HTML / SARIF reports, cache by commit · **release v0.3.0** | v0.3.0 | [#15](https://github.com/JoaoAlves20/DevLens/issues/15) | Done |
-| 14 | `devlens serve` back end: FastAPI, SQLite, in-process jobs | v0.4.0 | [#16](https://github.com/JoaoAlves20/DevLens/issues/16) | Planned |
+| 14 | `devlens serve` back end: FastAPI, SQLite, in-process jobs | v0.4.0 | [#16](https://github.com/JoaoAlves20/DevLens/issues/16) | Done |
 | 15 | Web foundation and HUD design system (D-028), dashboard | v0.4.0 | [#17](https://github.com/JoaoAlves20/DevLens/issues/17) | Planned |
 | 16 | Interactive dependency graph and file inspector | v0.4.0 | [#18](https://github.com/JoaoAlves20/DevLens/issues/18) | Planned |
 | 17 | Treemap, dependency matrix, findings explorer · **release v0.4.0** | v0.4.0 | [#19](https://github.com/JoaoAlves20/DevLens/issues/19) | Planned |
