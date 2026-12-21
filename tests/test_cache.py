@@ -28,6 +28,7 @@ class Osv:
     """OSV.dev and the registries, with the vulnerabilities known today."""
 
     vulnerable = False
+    latest = "3.0.0"
 
     def get(self, url: str) -> object:
         if "/vulns/" in url:
@@ -47,7 +48,7 @@ class Osv:
                     }
                 ],
             }
-        return {"info": {"version": "3.0.0", "license": "MIT"}, "releases": {}}
+        return {"info": {"version": Osv.latest, "license": "MIT"}, "releases": {}}
 
     def post(self, url: str, payload: Mapping[str, object]) -> object:
         queries = payload["queries"]

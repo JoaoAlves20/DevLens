@@ -143,7 +143,7 @@ def test_html_shows_the_whole_analysis(project: Report) -> None:
         "Import cycle",
         "Duplicated code",
         "src/busy.py:4",
-        "Partial score. Not measured: dependencies.",
+        "Partial score. Not measured: Dependencies.",
         "Most complex functions",
         "Blast radius",
         "Largest repeated blocks",

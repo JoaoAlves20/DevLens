@@ -4,9 +4,10 @@
 
 Writes ``docs/images/summary.png`` (the whole terminal summary), ``docs/images/demo.gif``
 (the command typed, its progress, then the summary scrolling by) and ``docs/images/report.png``
-(the top of the HTML report), and prints a short excerpt of the JSON report for the README. The
-terminal is drawn with Pillow, so nothing but a monospace font is needed (``--font`` /
-``--bold-font``, Consolas by default on Windows); the page needs Chrome or Edge (``--browser``).
+and ``report.pt-BR.png`` (the top of the HTML report in both languages), and prints a short
+excerpt of the JSON report for the README. The terminal is drawn with Pillow, so nothing but a
+monospace font is needed (``--font`` / ``--bold-font``, Consolas by default on Windows); the page
+needs Chrome or Edge (``--browser``).
 """
 
 from __future__ import annotations
@@ -193,7 +194,7 @@ def _without_names(report: Report) -> Report:
     return Report.model_validate(data)
 
 
-def _screenshot(report: Report, browser: str) -> None:
+def _screenshot(report: Report, browser: str, name: str, language: str) -> None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         page = Path(folder) / "report.html"
         page.write_text(render_html(report), encoding="utf-8", newline="\n")
@@ -203,17 +204,18 @@ def _screenshot(report: Report, browser: str) -> None:
                 "--headless=new",
                 "--disable-gpu",
                 "--hide-scrollbars",
+                f"--lang={language}",
                 f"--user-data-dir={folder}/profile",
                 "--window-size=1200,900",
-                f"--screenshot={IMAGES / 'report.png'}",
+                f"--screenshot={IMAGES / name}",
                 page.as_uri(),
             ],
             check=True,
             capture_output=True,
             timeout=60,
         )
-    image = Image.open(IMAGES / "report.png").convert("RGB")
-    image.quantize(256, dither=Image.Dither.NONE).save(IMAGES / "report.png", optimize=True)
+    image = Image.open(IMAGES / name).convert("RGB")
+    image.quantize(256, dither=Image.Dither.NONE).save(IMAGES / name, optimize=True)
 
 
 def main() -> None:
@@ -231,7 +233,8 @@ def main() -> None:
     summary = _summary_lines(report)
     IMAGES.mkdir(parents=True, exist_ok=True)
 
-    _screenshot(report, args.browser)
+    _screenshot(report, args.browser, "report.png", "en-US")
+    _screenshot(report, args.browser, "report.pt-BR.png", "pt-BR")
     terminal = Terminal(args.font, args.bold_font, 15)
     command = f"devlens analyze {args.source}"
     full = [Text(PROMPT, style="bold green") + Text(command), *summary]
@@ -267,7 +270,7 @@ def main() -> None:
         },
     }
     sys.stdout.write(json.dumps(excerpt, indent=2, ensure_ascii=False) + "\n")
-    for name in ("summary.png", "demo.gif", "report.png"):
+    for name in ("summary.png", "demo.gif", "report.png", "report.pt-BR.png"):
         print(f"{name}: {(IMAGES / name).stat().st_size // 1024} KB", file=sys.stderr)
 
 

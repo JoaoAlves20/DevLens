@@ -38,7 +38,7 @@ published; `--offline` skips them). Nothing from the analyzed repository is ever
 | **Dependencies** | The exact versions in `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `uv.lock`, `poetry.lock` and `Gemfile.lock`: known vulnerabilities ([OSV.dev](https://osv.dev)) of direct and transitive packages with the version that fixes them, how far behind the direct ones are, and their licenses. What cannot be checked is listed |
 | **Git history** | How often each file changed in the last year, who changed it, and the **hotspots**: files that change a lot and are complex, where a refactoring pays off most. Names only, never e-mail addresses |
 | **Health score** | A score from 0 to 100 and a grade, from five areas (architecture, code, dependencies, duplication, hygiene), with a [public formula](docs/health-score.md). What could not be measured is said, never counted as healthy |
-| **Reports** | A web page in a single file, a Markdown summary for pull requests, SARIF for GitHub code scanning and editors, and JSON |
+| **Reports** | A web page in a single file, in English and Portuguese, a Markdown summary for pull requests, SARIF for GitHub code scanning and editors, and JSON |
 | **Findings** | Vulnerable and outdated packages, hotspots, cycles, layer violations, god modules, overly complex functions, duplicated code, Rails problems, large files, missing hygiene items and lockfiles, manifests that cannot be read, each with a severity and a location. Every threshold can be changed in `devlens.toml` |
 
 The terminal shows a summary; `-o report.html` writes a page with everything and
