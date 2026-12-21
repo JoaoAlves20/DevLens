@@ -38,7 +38,7 @@ mesmo relatório (só as checagens online das dependências acompanham o que é 
 | **Dependências** | As versões exatas de `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `uv.lock`, `poetry.lock` e `Gemfile.lock`: vulnerabilidades conhecidas ([OSV.dev](https://osv.dev)) de pacotes diretos e transitivos com a versão que corrige, o quanto os diretos estão atrasados e as licenças deles. O que não dá para checar é listado |
 | **Histórico do Git** | Quantas vezes cada arquivo mudou no último ano, quem mudou, e os **pontos críticos** (hotspots): arquivos que mudam muito e são complexos, onde refatorar rende mais. Só nomes, nunca e-mails |
 | **Nota de saúde** | Uma nota de 0 a 100 e um conceito, a partir de cinco áreas (arquitetura, código, dependências, duplicação, higiene), com [fórmula pública](docs/health-score.md) (em inglês). O que não pôde ser medido é avisado, nunca contado como saudável |
-| **Relatórios** | Uma página web num arquivo só, um resumo em Markdown para pull requests, SARIF para o code scanning do GitHub e editores, e JSON |
+| **Relatórios** | Uma página web num arquivo só, em português e inglês, um resumo em Markdown para pull requests, SARIF para o code scanning do GitHub e editores, e JSON |
 | **Achados** | Pacotes vulneráveis e desatualizados, pontos críticos, ciclos, violações de camadas, "god modules", funções complexas demais, código duplicado, problemas de Rails, arquivos grandes, itens de higiene e lockfiles ausentes, manifestos que não podem ser lidos, cada um com severidade e localização. Todos os limites podem ser mudados no `devlens.toml` |
 
 O terminal mostra um resumo; `-o relatorio.html` grava uma página com tudo e
@@ -129,7 +129,7 @@ vulnerabilidades e as últimas versões são sempre consultadas de novo.
 
 O relatório em HTML de `lobsters/lobsters`:
 
-![Relatório em HTML de lobsters/lobsters](docs/images/report.png)
+![Relatório em HTML de lobsters/lobsters](docs/images/report.pt-BR.png)
 
 <details>
 <summary>O resumo completo no terminal de <code>devlens analyze lobsters/lobsters</code></summary>

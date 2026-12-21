@@ -569,6 +569,8 @@ repeated: `devlens analyze . -o report.html -o report.sarif` analyzes once.
 | `markdown` | `.md`, `.markdown` | A summary for a comment: score, areas, main numbers and the ten most severe findings |
 | `sarif` | `.sarif` | [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html): every finding, for GitHub code scanning and editors |
 
+- The HTML report is in English and Brazilian Portuguese: it opens in the language of the
+  browser, and the *EN / PT* button changes it. The other formats are in English.
 - Reports of remote repositories on GitHub and GitLab link each file to the analyzed commit.
 - HTML and Markdown show a local folder by its name; the JSON report has its full path.
 - The HTML report names the main author of each hotspot, as the JSON report does. Use

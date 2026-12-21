@@ -6,6 +6,10 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- The HTML report is in English and Brazilian Portuguese: it opens in the language of the browser,
+  and a button changes it (D-107, D-108). The other formats stay in English.
+
 ## [0.3.0] - 2026-12-21
 
 ### Added
