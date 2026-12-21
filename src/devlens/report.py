@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "1.7"
+SCHEMA_VERSION = "1.8"
 
 #: Rule ids are grouped by area (D-032): ``structure.large-file``, ``architecture.cycle``.
 RULE_ID_PATTERN = r"^[a-z]+(\.[a-z0-9]+(-[a-z0-9]+)*)+$"
@@ -532,6 +532,69 @@ class DependencyAnalysis(_Model):
     unchecked: list[UncheckedDependency]
 
 
+class HistoryStatus(StrEnum):
+    """Whether the Git history of the period was read."""
+
+    COMPLETE = "complete"
+    #: A local shallow clone without all the commits of the period.
+    PARTIAL = "partial"
+    #: The history could not be downloaded or read.
+    FAILED = "failed"
+
+
+class AuthorShare(_Model):
+    """One author of a file. Reports have names, never e-mail addresses (D-093)."""
+
+    name: str
+    commits: Annotated[int, Field(ge=1)]
+    #: Of the commits that changed the file.
+    share: Annotated[float, Field(ge=0, le=1)]
+
+
+class FileHistory(_Model):
+    """How often a file changed in the period, and who changed it (D-091, D-093)."""
+
+    path: str
+    commits: Annotated[int, Field(ge=1)]
+    last_change: datetime
+    #: How many people changed it.
+    authors: Annotated[int, Field(ge=1)]
+    #: The ones with the most commits, at most three.
+    top_authors: list[AuthorShare]
+
+
+class Hotspot(_Model):
+    """A file with functions that changed in the period (D-092)."""
+
+    path: str
+    commits: Annotated[int, Field(ge=1)]
+    #: Of its most complex function.
+    max_complexity: Annotated[int, Field(ge=1)]
+    #: ``commits * max_complexity``.
+    score: Annotated[int, Field(ge=1)]
+
+
+class History(_Model):
+    """Day 12: the Git history of a period that ends at the analyzed commit (D-090). Merges do
+    not count."""
+
+    status: HistoryStatus
+    #: What went wrong, for ``partial`` and ``failed``.
+    problem: str | None = None
+    #: Start of the period; ``None`` for the whole history.
+    since: datetime | None = None
+    #: The date of the analyzed commit.
+    until: datetime | None = None
+    #: Commits of people, and of bots, which count nowhere else (D-095).
+    commits: Annotated[int, Field(ge=0)]
+    bot_commits: Annotated[int, Field(ge=0)]
+    authors: Annotated[int, Field(ge=0)]
+    #: The files that exist today and changed in the period, sorted by path.
+    files: list[FileHistory]
+    #: Highest score first.
+    hotspots: list[Hotspot]
+
+
 class SizeLimits(_Model):
     """``lines`` code lines or ``methods`` methods: a class above either one is reported."""
 
@@ -582,6 +645,20 @@ class DuplicationThresholds(_Model):
     medium: Annotated[int, Field(ge=1)] = 30
 
 
+class HotspotLimits(_Model):
+    """At least ``commits`` commits in the period *and* a function above ``complexity``."""
+
+    commits: Annotated[int, Field(ge=1)]
+    complexity: Annotated[int, Field(ge=1)]
+
+
+class HotspotThresholds(_Model):
+    """``history.hotspot`` (D-092)."""
+
+    low: HotspotLimits = HotspotLimits(commits=10, complexity=15)
+    medium: HotspotLimits = HotspotLimits(commits=20, complexity=20)
+
+
 class Thresholds(_Model):
     """When a rule reports a finding; every value can be set in ``devlens.toml`` (D-071)."""
 
@@ -590,6 +667,7 @@ class Thresholds(_Model):
     complex_function: ComplexFunctionThresholds = ComplexFunctionThresholds()
     complex_action: ComplexActionThresholds = ComplexActionThresholds()
     duplication: DuplicationThresholds = DuplicationThresholds()
+    hotspot: HotspotThresholds = HotspotThresholds()
     fat_controller: FatClassThresholds = FatClassThresholds(
         low=SizeLimits(lines=200, methods=20), medium=SizeLimits(lines=400, methods=40)
     )
@@ -626,7 +704,7 @@ class Configuration(_Model):
 class Report(_Model):
     """The full result of ``devlens analyze``."""
 
-    schema_version: Literal["1.7"] = "1.7"
+    schema_version: Literal["1.8"] = "1.8"
     tool: ToolInfo
     generated_at: datetime
     source: Source
@@ -650,4 +728,6 @@ class Report(_Model):
     duplication: Duplication | None = None
     #: Added in schema 1.7 (Day 11).
     dependencies: DependencyAnalysis | None = None
+    #: Added in schema 1.8 (Day 12); ``None`` outside a Git repository or with ``--history off``.
+    history: History | None = None
     findings: list[Finding] = Field(default_factory=list)

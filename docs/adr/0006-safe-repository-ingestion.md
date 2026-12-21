@@ -40,7 +40,10 @@ apply when nothing is set.
 7. A **timeout** of 5 minutes for the whole fetch.
 
 Deeper history (needed for churn and ownership, [D-024](../../DECISIONS.md)) is an
-explicit, separately limited fetch on top of the shallow clone.
+explicit, separately limited fetch on top of the shallow clone. Since Day 12 (D-090) it
+downloads the commits of the last year without file contents (`--filter=blob:none`), with
+the same protections and at most 60 seconds. `log.showSignature` is forced off, because the
+configuration of a local repository could name a program to check signatures.
 
 ### Reading files (remote clones and local paths alike)
 

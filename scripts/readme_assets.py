@@ -24,6 +24,7 @@ from rich.text import Text
 
 from devlens import cli
 from devlens.analyze import DEFAULT_LIMITS, analyze
+from devlens.report import Report
 
 ROOT = Path(__file__).resolve().parent.parent
 IMAGES = ROOT / "docs" / "images"
@@ -178,6 +179,16 @@ def _half(color: tuple[int, int, int]) -> tuple[int, int, int]:
     return tuple((c + b) // 2 for c, b in zip(color, BACKGROUND, strict=True))  # type: ignore[return-value]
 
 
+def _without_names(report: Report) -> Report:
+    """The previews are published: the people of the analyzed project stay out of them."""
+    data = report.model_dump()
+    numbers: dict[str, int] = {}
+    for file in (data["history"] or {"files": []})["files"]:
+        for author in file["top_authors"]:
+            author["name"] = f"Author {numbers.setdefault(author['name'], len(numbers) + 1)}"
+    return Report.model_validate(data)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("source", nargs="?", default="lobsters/lobsters")
@@ -186,7 +197,7 @@ def main() -> None:
     args = parser.parse_args()
 
     steps: list[str] = []
-    report = analyze(args.source, DEFAULT_LIMITS, progress=steps.append)
+    report = _without_names(analyze(args.source, DEFAULT_LIMITS, progress=steps.append))
     summary = _summary_lines(report)
     IMAGES.mkdir(parents=True, exist_ok=True)
 

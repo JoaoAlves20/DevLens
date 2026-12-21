@@ -11,10 +11,12 @@ import stat
 import sys
 import tempfile
 from collections.abc import Callable, Collection, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from devlens import __version__, config
 from devlens.architecture import analyze_architecture
@@ -22,6 +24,7 @@ from devlens.code import analyze_code
 from devlens.config import ConfigError, ConfigFile, LimitRequest
 from devlens.dependencies import DependencyChecks
 from devlens.duplication import analyze_duplication
+from devlens.history import analyze_history
 from devlens.ingest import git
 from devlens.ingest.source import LocalSource, RemoteSource, parse_source
 from devlens.ingest.walker import walk
@@ -52,6 +55,13 @@ DEFAULT_LIMITS = Limits(
     max_file_bytes=1 * MB,
 )
 
+#: D-090: days of history before the analyzed commit.
+DEFAULT_HISTORY = 365
+#: Seconds to download and read the history, never more than the time allowed for cloning.
+HISTORY_TIMEOUT = 60
+
+#: A number of days, everything, or nothing.
+HistoryPeriod = int | Literal["all"] | None
 Progress = Callable[[str], None]
 
 
@@ -62,6 +72,7 @@ def analyze(
     explicit: Collection[str] | None = None,
     config_file: Path | None = None,
     offline: bool = False,
+    history: HistoryPeriod = DEFAULT_HISTORY,
     progress: Progress | None = None,
     cwd: Path | None = None,
 ) -> Report:
@@ -72,6 +83,7 @@ def analyze(
     ``config_file`` replaces the repository's own ``devlens.toml`` (D-071, D-077).
     ``offline`` skips the online checks of the dependencies (D-084); a remote repository is
     still cloned.
+    ``history`` is how much of the Git history to read (D-090); ``None`` skips it.
     """
     say = progress or (lambda _message: None)
     chosen = frozenset(explicit) if explicit is not None else frozenset()
@@ -85,7 +97,10 @@ def analyze(
             values=request.with_file(option.limits, trusted=True), explicit=request.explicit
         )
     settings = _Settings(
-        option=option, option_path=str(config_file) if config_file else None, offline=offline
+        option=option,
+        option_path=str(config_file) if config_file else None,
+        offline=offline,
+        history=history,
     )
     source = parse_source(text, cwd=cwd)
 
@@ -101,18 +116,24 @@ def analyze(
         say(f"Cloning {source.url}")
         git.clone(source.url, checkout, timeout=request.values.timeout_seconds)
         return _analyze_dir(
-            checkout, Source(kind="remote", location=source.url), request, settings, say
+            checkout,
+            Source(kind="remote", location=source.url),
+            request,
+            replace(settings, cloned=True),
+            say,
         )
 
 
 @dataclass(frozen=True)
 class _Settings:
-    """The ``--config`` file, read before anything else, its path as given, and whether the
-    online checks are off."""
+    """The ``--config`` file, read before anything else, its path as given, whether the online
+    checks are off, how much history to read and whether it has to be downloaded."""
 
     option: ConfigFile | None
     option_path: str | None
     offline: bool = False
+    history: HistoryPeriod = None
+    cloned: bool = False
 
 
 def _configure(
@@ -142,13 +163,38 @@ def _configure(
 def _analyze_dir(
     root: Path, source: Source, request: LimitRequest, settings: _Settings, say: Progress
 ) -> Report:
+    with ThreadPoolExecutor(1) as background:
+        return _analyze_files(root, source, request, settings, say, background)
+
+
+def _analyze_files(
+    root: Path,
+    source: Source,
+    request: LimitRequest,
+    settings: _Settings,
+    say: Progress,
+    background: ThreadPoolExecutor,
+) -> Report:
     generated_at = datetime.now(UTC).replace(microsecond=0)
     file, limits, configuration, config_findings = _configure(root, request, settings)
     # The root of a repository, or a folder inside one (D-059): its rules and commit apply.
     is_repo = (root / ".git").exists() or git.tracks_files(root)
     commit, branch = git.head_info(root) if is_repo else (None, None)
     say("Listing files")
-    inventory = walk(root, limits, git.ignored_paths(root) if is_repo else frozenset())
+    ignored = git.ignored_paths(root) if is_repo else frozenset()
+    # The history is another wait for the network: it runs while the files are analyzed.
+    log = (
+        background.submit(
+            git.read_history,
+            root,
+            None if settings.history == "all" else settings.history,
+            timeout=min(HISTORY_TIMEOUT, limits.timeout_seconds),
+            fetch=settings.cloned,
+        )
+        if commit and settings.history is not None
+        else None
+    )
+    inventory = walk(root, limits, ignored)
     say("Counting lines")
     files, structure, findings = analyze_structure(
         root, inventory.files, file.thresholds.large_file
@@ -175,6 +221,11 @@ def _analyze_dir(
         duplication, duplication_findings = analyze_duplication(tokens, file.thresholds.duplication)
         rails_findings = analyze_rails(root, files, stack, file.thresholds, generated_at.date())
         dependencies, dependency_findings = checks.result(say)
+    history, history_findings = None, list[Finding]()
+    if log:
+        if not log.done():
+            say("Reading the Git history")
+        history, history_findings = analyze_history(log.result(), files, file.thresholds.hotspot)
     return Report(
         tool=ToolInfo(version=__version__),
         generated_at=generated_at,
@@ -194,6 +245,7 @@ def _analyze_dir(
         configuration=configuration,
         duplication=duplication,
         dependencies=dependencies,
+        history=history,
         findings=[
             *config_findings,
             *findings,
@@ -203,6 +255,7 @@ def _analyze_dir(
             *architecture_findings,
             *rails_findings,
             *duplication_findings,
+            *history_findings,
         ],
     )
 
