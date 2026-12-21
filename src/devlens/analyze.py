@@ -24,6 +24,7 @@ from devlens.code import analyze_code
 from devlens.config import ConfigError, ConfigFile, LimitRequest
 from devlens.dependencies import DependencyChecks
 from devlens.duplication import analyze_duplication
+from devlens.health import measure_health
 from devlens.history import analyze_history
 from devlens.ingest import git
 from devlens.ingest.source import LocalSource, RemoteSource, parse_source
@@ -226,7 +227,7 @@ def _analyze_files(
         if not log.done():
             say("Reading the Git history")
         history, history_findings = analyze_history(log.result(), files, file.thresholds.hotspot)
-    return Report(
+    report = Report(
         tool=ToolInfo(version=__version__),
         generated_at=generated_at,
         source=source.model_copy(update={"commit": commit, "branch": branch}),
@@ -258,6 +259,7 @@ def _analyze_files(
             *history_findings,
         ],
     )
+    return report.model_copy(update={"health": measure_health(report)})
 
 
 @contextmanager

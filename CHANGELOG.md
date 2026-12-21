@@ -7,6 +7,15 @@ project uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Health score (Day 13): a score from 0 to 100 and a grade from A to E, from five areas
+  (architecture, code, dependencies, duplication and hygiene), in the terminal summary and in the
+  new `health` section of the report (schema 1.9). What could not be measured is left out and
+  said (D-096 - D-099). The formula is in [docs/health-score.md](docs/health-score.md).
+- HTML report: one file with the score, tables and filterable findings, that opens without a
+  network (D-100). Markdown report: a summary that fits a pull request comment (D-101). SARIF
+  2.1.0: the findings for GitHub code scanning and editors (D-102).
+- `devlens analyze -o` takes `.html`, `.md` and `.sarif` files besides `.json`, and can be
+  repeated to write several formats of one analysis (D-103).
 - Git history (Day 12): the new `history` section of the report (schema 1.8) with the commits,
   the last change and the main authors of every file in the last year, and the hotspots: files
   that change a lot and are complex (D-090 - D-095). Reports have author names, never e-mail
