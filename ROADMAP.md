@@ -20,7 +20,7 @@ The scope of a Day can change: when it does, the change is a decision recorded i
 | 7 | Ruby and Rails: `require` + Zeitwerk constant inference | v0.2.0 | [#9](https://github.com/JoaoAlves20/DevLens/issues/9) | Done |
 | 8 | Architecture metrics (cycles, god modules, instability, complexity) and blast radius | v0.2.0 | [#10](https://github.com/JoaoAlves20/DevLens/issues/10) | Done |
 | 9 | Layer rules, Rails rules, Mermaid / Graphviz diagrams · **release v0.2.0** | v0.2.0 | [#11](https://github.com/JoaoAlves20/DevLens/issues/11) | Done |
-| 10 | Duplication, including clones with renamed identifiers | v0.3.0 | [#12](https://github.com/JoaoAlves20/DevLens/issues/12) | Planned |
+| 10 | Duplication, including clones with renamed identifiers | v0.3.0 | [#12](https://github.com/JoaoAlves20/DevLens/issues/12) | Done |
 | 11 | Dependencies: vulnerabilities (OSV.dev), outdated packages, licenses | v0.3.0 | [#13](https://github.com/JoaoAlves20/DevLens/issues/13) | Planned |
 | 12 | Git history: churn, ownership, hotspots | v0.3.0 | [#14](https://github.com/JoaoAlves20/DevLens/issues/14) | Planned |
 | 13 | Health score, Markdown / HTML / SARIF reports, cache by commit · **release v0.3.0** | v0.3.0 | [#15](https://github.com/JoaoAlves20/DevLens/issues/15) | Planned |

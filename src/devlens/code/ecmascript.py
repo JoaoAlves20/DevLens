@@ -37,6 +37,7 @@ from tree_sitter import Language, Node, Parser, Query, QueryCursor
 
 from devlens.code.metrics import Span, code_line_counter, complexity
 from devlens.code.plugin import ParsedFile, RawImport, Repository, Resolution
+from devlens.code.tokens import TokenRules, read_tokens
 from devlens.report import Dependency, Ecosystem, Function, ImportKind
 from devlens.structure import languages
 
@@ -97,6 +98,38 @@ def _kind(path: str) -> str:
     return "javascript"
 
 
+def _is_import(node: Node) -> bool:
+    """``import ...``, ``export ... from``, ``require("x")`` alone and ``const a = require("x")``
+    (also ``require("x").a``), when the statement does nothing else."""
+    if node.type == "import_statement":
+        return True
+    if node.type == "export_statement":
+        return node.child_by_field_name("source") is not None
+    if node.type in ("lexical_declaration", "variable_declaration"):
+        values = [
+            child.child_by_field_name("value")
+            for child in node.named_children
+            if child.type == "variable_declarator"
+        ]
+        return bool(values) and all(_is_require(value) for value in values)
+    if node.type == "expression_statement":
+        return _is_require(node.named_children[0] if node.named_children else None)
+    return False
+
+
+def _is_require(node: Node | None) -> bool:
+    while node is not None and node.type == "member_expression":
+        node = node.child_by_field_name("object")
+    if node is None or node.type != "call_expression":
+        return False
+    return _text(node.child_by_field_name("function")) == "require"
+
+
+_TOKENS = TokenRules(
+    literals=frozenset({"string", "template_string", "regex"}), is_import=_is_import
+)
+
+
 class EcmaScriptPlugin:
     languages: tuple[str, ...] = ("JavaScript", "TypeScript")
 
@@ -123,7 +156,9 @@ class EcmaScriptPlugin:
         language = languages.by_name("JavaScript" if kind == "javascript" else "TypeScript")
         functions = _functions(source, language, captures)
         functions.sort(key=lambda f: (f.line, f.name))
-        return ParsedFile(imports=imports, functions=functions)
+        return ParsedFile(
+            imports=imports, functions=functions, tokens=read_tokens(tree.root_node, _TOKENS)
+        )
 
     def resolver(
         self,

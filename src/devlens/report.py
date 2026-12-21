@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "1.5"
+SCHEMA_VERSION = "1.6"
 
 #: Rule ids are grouped by area (D-032): ``structure.large-file``, ``architecture.cycle``.
 RULE_ID_PATTERN = r"^[a-z]+(\.[a-z0-9]+(-[a-z0-9]+)*)+$"
@@ -53,6 +53,8 @@ class Finding(_Model):
     severity: Severity
     message: str
     location: Location | None = None
+    #: The other places involved, such as the other copies of duplicated code (schema 1.6).
+    related: list[Location] = Field(default_factory=list)
 
 
 class ToolInfo(_Model):
@@ -410,6 +412,33 @@ class Architecture(_Model):
     cycles: list[Cycle]
 
 
+class Clone(_Model):
+    """A piece of code found in two or more places (D-078)."""
+
+    #: Lines of the longest copy, from its first token to its last.
+    lines: Annotated[int, Field(ge=1)]
+    tokens: Annotated[int, Field(ge=1)]
+    #: Whether some copy uses other names; ``False`` when all are identical.
+    renamed: bool
+    #: Every copy, by path and line.
+    locations: Annotated[list[Location], Field(min_length=2)]
+
+
+class Duplication(_Model):
+    """Code repeated inside the repository (schema 1.6, D-081): Python, JavaScript / TypeScript
+    and Ruby files, tests included; not imports, comments, generated or vendored files, nor
+    declaration files (D-083)."""
+
+    #: Lines with code to compare.
+    compared_lines: Annotated[int, Field(ge=0)]
+    #: How many of them belong to some copy in ``clones``.
+    duplicated_lines: Annotated[int, Field(ge=0)]
+    #: ``duplicated_lines / compared_lines``.
+    ratio: Annotated[float, Field(ge=0, le=1)]
+    #: Largest first.
+    clones: list[Clone]
+
+
 class SizeLimits(_Model):
     """``lines`` code lines or ``methods`` methods: a class above either one is reported."""
 
@@ -451,6 +480,15 @@ class FatClassThresholds(_Model):
     medium: SizeLimits
 
 
+class DuplicationThresholds(_Model):
+    """``duplication.clone`` for copies of at least ``min_tokens`` tokens and ``min_lines``
+    lines (D-079); ``medium`` from this many lines, ``low`` below (D-082)."""
+
+    min_tokens: Annotated[int, Field(ge=20)] = 75
+    min_lines: Annotated[int, Field(ge=1)] = 8
+    medium: Annotated[int, Field(ge=1)] = 30
+
+
 class Thresholds(_Model):
     """When a rule reports a finding; every value can be set in ``devlens.toml`` (D-071)."""
 
@@ -458,6 +496,7 @@ class Thresholds(_Model):
     god_module: GodModuleThresholds = GodModuleThresholds()
     complex_function: ComplexFunctionThresholds = ComplexFunctionThresholds()
     complex_action: ComplexActionThresholds = ComplexActionThresholds()
+    duplication: DuplicationThresholds = DuplicationThresholds()
     fat_controller: FatClassThresholds = FatClassThresholds(
         low=SizeLimits(lines=200, methods=20), medium=SizeLimits(lines=400, methods=40)
     )
@@ -494,7 +533,7 @@ class Configuration(_Model):
 class Report(_Model):
     """The full result of ``devlens analyze``."""
 
-    schema_version: Literal["1.5"] = "1.5"
+    schema_version: Literal["1.6"] = "1.6"
     tool: ToolInfo
     generated_at: datetime
     source: Source
@@ -514,4 +553,6 @@ class Report(_Model):
     architecture: Architecture | None = None
     #: Added in schema 1.5 (Day 9).
     configuration: Configuration | None = None
+    #: Added in schema 1.6 (Day 10).
+    duplication: Duplication | None = None
     findings: list[Finding] = Field(default_factory=list)

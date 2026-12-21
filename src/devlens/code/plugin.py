@@ -2,8 +2,8 @@
 
 A plugin does two things for its language:
 
-1. :meth:`LanguagePlugin.parse` reads one file and returns its imports, exactly as written, and
-   its functions;
+1. :meth:`LanguagePlugin.parse` reads one file and returns its imports, exactly as written,
+   its functions and its tokens;
 2. :meth:`LanguagePlugin.resolver` builds, once per repository, a :class:`Resolver` that turns
    each import into files of the repository, or classifies it as external.
 
@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
+from devlens.code.tokens import TokenStream
 from devlens.report import Dependency, Function, ImportKind
 
 
@@ -52,6 +53,9 @@ class ParsedFile:
     #: What the file defines, for languages that import names rather than files: the classes,
     #: modules and constants of a Ruby file, fully qualified (``Admin::User``).
     definitions: tuple[str, ...] = ()
+    #: The code to compare with other files (Day 10); ``None`` for a file that only declares
+    #: (``.d.ts``), which is not compared (D-083).
+    tokens: TokenStream | None = None
 
 
 @dataclass(frozen=True)

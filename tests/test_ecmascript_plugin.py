@@ -442,7 +442,7 @@ def test_analyze_code_links_javascript_and_typescript(tmp_path: Path) -> None:
             FileEntry(path=path, size_bytes=len(content), status=FileStatus.OK, language=language)
         )
 
-    entries, graph = analyze_code(tmp_path, files, npm("react"))
+    entries, graph, _tokens = analyze_code(tmp_path, files, npm("react"))
 
     assert graph.nodes == ["src/legacy.js", "src/main.tsx", "src/math.ts"]
     assert [(e.source, e.target) for e in graph.edges] == [

@@ -26,6 +26,7 @@ from devlens.report import (
     Architecture,
     Configuration,
     DirectoryStats,
+    Duplication,
     FileEntry,
     FileStatus,
     Graph,
@@ -321,6 +322,8 @@ def _print_summary(report: Report) -> None:
         _print_structure(report.structure)
     if report.graph and report.graph.nodes:
         _print_code(report.graph, report.files, report.architecture)
+    if report.duplication and report.duplication.compared_lines:
+        _print_duplication(report.duplication)
     _print_findings(report)
     console.print("\n[dim]Use --format json for the full report.[/dim]")
 
@@ -559,6 +562,34 @@ def _print_blast_radius(architecture: Architecture) -> None:
     console.print(table)
 
 
+def _print_duplication(duplication: Duplication) -> None:
+    """Day 10 (D-081): how much code is repeated and the largest copies."""
+    clones = duplication.clones
+    console.print()
+    if not clones:
+        console.print("[bold]Duplication[/bold]  none found")
+        return
+    console.print(
+        f"[bold]Duplication[/bold]  {duplication.ratio:.1%} of the code "
+        f"({duplication.duplicated_lines:,} of {duplication.compared_lines:,} lines), "
+        f"{_plural(len(clones), 'repeated block')}"
+    )
+    table = Table()
+    table.add_column("Lines", justify="right")
+    table.add_column("Copies", justify="right")
+    table.add_column("Names")
+    table.add_column("Where")
+    for clone in clones[:TOP_FILES]:
+        first, second = clone.locations[:2]
+        table.add_row(
+            str(clone.lines),
+            str(len(clone.locations)),
+            "renamed" if clone.renamed else "same",
+            f"{first.path}:{first.line}\n{second.path}:{second.line}",
+        )
+    console.print(table)
+
+
 def _print_findings(report: Report) -> None:
     if not report.findings:
         return
@@ -604,4 +635,5 @@ def info() -> None:
     console.print("    layer rules (devlens.toml)")
     console.print("  rails: end-of-life versions, fat controllers and models, complex actions")
     console.print("  diagram: Mermaid and Graphviz architecture diagrams")
-    console.print("Next: duplication.")
+    console.print("  duplication: copied code, also with renamed identifiers")
+    console.print("Next: dependency vulnerabilities, outdated packages and licenses.")

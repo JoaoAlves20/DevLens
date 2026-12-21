@@ -444,7 +444,7 @@ def test_analyze_code_links_ruby_files(tmp_path: Path) -> None:
             FileEntry(path=path, size_bytes=len(content), status=FileStatus.OK, language="Ruby")
         )
 
-    entries, graph = analyze_code(tmp_path, files, gems("rails"))
+    entries, graph, _tokens = analyze_code(tmp_path, files, gems("rails"))
 
     assert [(e.source, e.target) for e in graph.edges] == [
         ("app/models/user.rb", "app/models/application_record.rb"),

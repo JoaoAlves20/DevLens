@@ -164,7 +164,7 @@ def test_analyze_code_builds_the_graph(tmp_path: Path) -> None:
         FileEntry(path="README.md", size_bytes=10, status=FileStatus.OK, language="Markdown"),
     ]
 
-    enriched, graph = analyze_code(tmp_path, files, [dep("PyYAML")])
+    enriched, graph, _tokens = analyze_code(tmp_path, files, [dep("PyYAML")])
 
     assert graph.nodes == ["pkg/__init__.py", "pkg/cli.py", "pkg/core.py", "pkg/self.py"]
     assert [(e.source, e.target, [(i.module, i.line) for i in e.imports]) for e in graph.edges] == [
@@ -196,7 +196,7 @@ def test_generated_files_are_nodes_without_functions(tmp_path: Path) -> None:
         ),
     ]
 
-    enriched, graph = analyze_code(tmp_path, files, [])
+    enriched, graph, _tokens = analyze_code(tmp_path, files, [])
 
     assert graph.nodes == ["app.py", "gen/api_pb2.py"]
     assert [(e.source, e.target) for e in graph.edges] == [("app.py", "gen/api_pb2.py")]
