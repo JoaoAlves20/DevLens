@@ -65,6 +65,10 @@ class HttpClient:
     def post(self, url: str, payload: Mapping[str, Any]) -> Any:
         return self._send(url, json.dumps(payload).encode("utf-8"))
 
+    def cancel(self) -> None:
+        """Make every request from now on fail at once: nobody waits for the answers."""
+        self._deadline = self._clock()
+
     def _send(self, url: str, body: bytes | None) -> Any:
         host = urlsplit(url).hostname or ""
         headers = {"Accept": "application/json", "User-Agent": f"devlens/{__version__}"}

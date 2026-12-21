@@ -27,6 +27,11 @@ project uses [Semantic Versioning](https://semver.org/).
 - `findings[].related`: the other places a finding involves.
 - The terminal summary shows the share of repeated code and the largest copies.
 
+### Changed
+- Faster analysis of remote repositories, with the same report: files are opened several at a
+  time, and the online checks run while the code is analyzed. The size and file-count limits are
+  now checked before any file is opened.
+
 ## [0.2.0] - 2026-12-20
 
 Import graphs, functions, architecture metrics, layer and Rails rules, and diagrams.

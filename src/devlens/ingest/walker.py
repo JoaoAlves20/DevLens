@@ -4,13 +4,17 @@
 - ``.git`` is ignored; submodules and common dependency / cache folders are reported as skipped.
 - Paths in ``ignored`` (the repository's ``.gitignore`` rules, D-050) are reported as skipped.
 - Only the first bytes of each file are read, to tell text, binary and LFS pointers apart.
-- The repository is rejected as soon as it exceeds the file-count or size limit.
+- The repository is rejected as soon as it exceeds the file-count or size limit, before any file
+  is opened.
+- Files are opened several at a time: the first read of a fresh clone waits for the disk and, on
+  Windows, for the antivirus, one file after another otherwise.
 """
 
 from __future__ import annotations
 
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -38,6 +42,8 @@ EXCLUDED_DIRS = frozenset(
     }
 )
 
+#: Files opened at the same time; more did not help (16 took as long as 8).
+_READERS = 8
 _SNIFF_BYTES = 8192
 _LFS_HEADER = b"version https://git-lfs.github.com/spec/v1"
 _LFS_MAX_SIZE = 1024
@@ -55,10 +61,19 @@ class Inventory:
     total_bytes: int = 0
 
 
+@dataclass
+class _Found:
+    """Regular files listed so far, not opened yet, as (path on disk, path in the report, size)."""
+
+    files: list[tuple[Path, str, int]] = field(default_factory=list)
+    total_bytes: int = 0
+
+
 def walk(root: Path, limits: Limits, ignored: frozenset[str] = frozenset()) -> Inventory:
     root = root.resolve()
     submodules = _submodule_paths(root)
     inventory = Inventory()
+    found = _Found()
     pending = [root]
     while pending:
         directory = pending.pop()
@@ -70,8 +85,18 @@ def walk(root: Path, limits: Limits, ignored: frozenset[str] = frozenset()) -> I
             )
             continue
         for entry in entries:
-            _visit(root, Path(entry.path), entry, (submodules, ignored), limits, inventory, pending)
+            _visit(
+                root,
+                Path(entry.path),
+                entry,
+                (submodules, ignored),
+                limits,
+                inventory,
+                found,
+                pending,
+            )
 
+    _open_files(found, limits, inventory)
     inventory.files.sort(key=lambda f: f.path)
     inventory.skipped.sort(key=lambda s: s.path)
     return inventory
@@ -84,6 +109,7 @@ def _visit(
     special: tuple[frozenset[str], frozenset[str]],
     limits: Limits,
     inventory: Inventory,
+    found: _Found,
     pending: list[Path],
 ) -> None:
     rel = _rel(root, path)
@@ -114,23 +140,40 @@ def _visit(
 
     try:
         size = entry.stat(follow_symlinks=False).st_size
-        status = _classify(path, size, limits)
     except OSError:
         inventory.skipped.append(SkippedItem(path=rel, reason=SkipReason.UNREADABLE))
         return
 
-    inventory.files.append(FileEntry(path=rel, size_bytes=size, status=status))
-    inventory.total_bytes += size
-    if len(inventory.files) > limits.max_files:
+    found.files.append((path, rel, size))
+    found.total_bytes += size
+    if len(found.files) > limits.max_files:
         raise LimitExceededError(
             f"The repository has more than {limits.max_files:,} files. "
             "Raise the limit with --max-files if this is expected."
         )
-    if inventory.total_bytes > limits.max_repo_bytes:
+    if found.total_bytes > limits.max_repo_bytes:
         raise LimitExceededError(
             f"The repository is larger than {limits.max_repo_bytes / 1024**2:,.0f} MB. "
             "Raise the limit with --max-size if this is expected."
         )
+
+
+def _open_files(found: _Found, limits: Limits, inventory: Inventory) -> None:
+    def status_of(item: tuple[Path, str, int]) -> FileStatus | None:
+        path, _rel_path, size = item
+        try:
+            return _classify(path, size, limits)
+        except OSError:
+            return None
+
+    with ThreadPoolExecutor(_READERS) as pool:
+        statuses = list(pool.map(status_of, found.files))
+    for (_path, rel, size), status in zip(found.files, statuses, strict=True):
+        if status is None:
+            inventory.skipped.append(SkippedItem(path=rel, reason=SkipReason.UNREADABLE))
+        else:
+            inventory.files.append(FileEntry(path=rel, size_bytes=size, status=status))
+            inventory.total_bytes += size
 
 
 def _classify(path: Path, size: int, limits: Limits) -> FileStatus:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -101,3 +102,30 @@ def test_gitignored_paths_are_skipped(sample_project: Path) -> None:
     assert skipped["build"] is SkipReason.GITIGNORED
     assert skipped["README.md"] is SkipReason.GITIGNORED
     assert not any(f.path in {"README.md", "build/out.js"} for f in inventory.files)
+
+
+def test_a_file_that_cannot_be_opened_is_skipped(
+    sample_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = Path.open
+
+    def fail(self: Path, *args: Any, **kwargs: Any) -> Any:
+        if self.name == "README.md":
+            raise PermissionError
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", fail)
+    inventory = walk(sample_project, LIMITS)
+
+    assert {s.path: s.reason for s in inventory.skipped}["README.md"] is SkipReason.UNREADABLE
+    assert "README.md" not in {f.path for f in inventory.files}
+    assert inventory.total_bytes == sum(f.size_bytes for f in inventory.files)
+
+
+def test_no_file_is_opened_when_a_limit_is_exceeded(
+    sample_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (sample_project / ".gitmodules").unlink()
+    monkeypatch.setattr(Path, "open", lambda *_a, **_k: pytest.fail("a file was opened"))
+    with pytest.raises(LimitExceededError):
+        walk(sample_project, LIMITS.model_copy(update={"max_files": 3}))
