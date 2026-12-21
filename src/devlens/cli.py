@@ -49,6 +49,7 @@ from devlens.report import (
     TechnologyCategory,
 )
 from devlens.reports import render_html, render_markdown, render_sarif
+from devlens.server import DEFAULT_PORT
 
 app = typer.Typer(
     name="devlens",
@@ -910,6 +911,32 @@ def _human(size: int) -> str:
     return f"{value:.1f} GB"
 
 
+@app.command("serve")
+def serve_command(
+    port: Annotated[
+        int,
+        typer.Option("--port", "-p", min=0, max=65535, help="Port to use; 0 for any free one."),
+    ] = DEFAULT_PORT,
+    no_browser: Annotated[
+        bool, typer.Option("--no-browser", help="Do not open the browser.")
+    ] = False,
+) -> None:
+    """Open the local web UI: analyze and keep the reports, only on this computer."""
+    # Only this command needs the web server, and importing it takes a while.
+    from devlens.server.run import serve
+
+    def ready(address: str) -> None:
+        err_console.print(f"DevLens is running at [bold]{address}[/bold] (Ctrl+C stops it).")
+
+    try:
+        serve(port, open_browser=not no_browser, ready=ready)
+    except KeyboardInterrupt:
+        pass
+    except DevLensError as error:
+        err_console.print("[bold red]Error:[/bold red]", escape(str(error)))
+        raise typer.Exit(1) from None
+
+
 @app.command()
 def info() -> None:
     """Show what this DevLens build can do."""
@@ -928,4 +955,4 @@ def info() -> None:
     console.print("  history: changes per file, authors and hotspots from the Git history")
     console.print("  health: a score from 0 to 100, from five areas")
     console.print("Reports: JSON, HTML, Markdown and SARIF.")
-    console.print("Next: the local web UI (devlens serve).")
+    console.print("Web UI: devlens serve (only on this computer).")

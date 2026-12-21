@@ -33,7 +33,7 @@ def own_cache(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPath
     """Tests never touch the user's cache, nor ask a server for its latest commit."""
     folder = tmp_path_factory.mktemp("cache")
     monkeypatch.setenv("DEVLENS_CACHE_DIR", str(folder))
-    monkeypatch.setattr("devlens.ingest.git.remote_head", lambda _url: None)
+    monkeypatch.setattr("devlens.ingest.git.remote_head", lambda _url, **_options: None)
     return folder
 
 

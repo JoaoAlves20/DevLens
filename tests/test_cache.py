@@ -74,14 +74,14 @@ def clones(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     run_git(repo, "commit", "--quiet", "-m", "initial")
     done: list[str] = []
 
-    def clone(url: str, dest: Path, *, timeout: float) -> None:
+    def clone(url: str, dest: Path, **_options: object) -> None:
         done.append(url)
         shutil.copytree(repo, dest)
 
     monkeypatch.setattr("devlens.ingest.git.clone", clone)
     monkeypatch.setattr(
         "devlens.ingest.git.remote_head",
-        lambda _url: (run_git(repo, "rev-parse", "HEAD"), "main"),
+        lambda _url, **_options: (run_git(repo, "rev-parse", "HEAD"), "main"),
     )
     monkeypatch.setattr("devlens.dependencies.HttpClient", Osv)
     monkeypatch.setattr(Osv, "vulnerable", False)

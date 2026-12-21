@@ -10,7 +10,7 @@ maintains them, and a bundle would top every complexity ranking.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from devlens.code.ecmascript import EcmaScriptPlugin
@@ -39,12 +39,16 @@ PLUGINS: dict[str, LanguagePlugin] = {
 
 
 def analyze_code(
-    root: Path, files: Sequence[FileEntry], dependencies: Sequence[Dependency]
+    root: Path,
+    files: Sequence[FileEntry],
+    dependencies: Sequence[Dependency],
+    check: Callable[[], None] = lambda: None,
 ) -> tuple[list[FileEntry], Graph, list[dict[str, TokenStream]]]:
     """Parse every supported file, add its functions and build the import graph.
 
     Also returns the tokens of the files to compare for duplication, by path, one mapping per
-    plugin: generated code is left out, since nobody maintains it (D-083)."""
+    plugin: generated code is left out, since nobody maintains it (D-083). ``check`` is called
+    before each file, to stop by raising an error."""
     parsed: dict[str, ParsedFile] = {}
     # By plugin, not by language: JavaScript and TypeScript files import each other.
     by_plugin: dict[LanguagePlugin, list[str]] = defaultdict(list)
@@ -54,6 +58,7 @@ def analyze_code(
             continue
         if entry.origin is FileOrigin.VENDORED:
             continue
+        check()
         # The walker already checked that this is a regular, small, non-binary file (ADR 0006).
         parsed[entry.path] = plugin.parse(entry.path, (root / entry.path).read_bytes())
         by_plugin[plugin].append(entry.path)

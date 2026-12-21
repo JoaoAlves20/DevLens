@@ -110,6 +110,10 @@ devlens info                                    # what this version analyzes
 levels; by default the folders with the most imports are opened while the diagram fits 30
 nodes) and `-o file`.
 
+**In the browser:** `devlens serve` opens a local page to analyze repositories and folders, follow
+the progress and keep the reports, showing how the score of each project changed. Only this computer
+can open it ([details](docs/serve.md)).
+
 **The same commit is analyzed once.** The report of a remote repository is kept in your cache
 folder (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` or `~/.cache/devlens`; change it
 with `DEVLENS_CACHE_DIR`): vite takes 32 s the first time and 6 s the next. The vulnerabilities and
@@ -251,7 +255,7 @@ flowchart TB
 
 | Area | What DevLens will report |
 |---|---|
-| **Web UI** | `devlens serve`: a local dashboard in a dark, graph-centric "HUD" style ([visual direction](docs/design/visual-direction.md)) with an interactive graph, treemap and dependency matrix |
+| **Web UI** | The complete interface of `devlens serve`: a dashboard in a dark, graph-centric "HUD" style ([visual direction](docs/design/visual-direction.md)) with an interactive graph, treemap and dependency matrix |
 | **CI** | A GitHub Action that comments on pull requests with the change in health score |
 
 ## Development

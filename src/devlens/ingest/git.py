@@ -13,16 +13,21 @@ The analyzed repository is untrusted. Every call here:
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
+import threading
 import time
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from devlens import cancel as cancelling
 from devlens.errors import DevLensError
 from devlens.report import HistoryStatus
 
@@ -89,8 +94,14 @@ def safe_args(hooks_dir: Path, *extra_config: str) -> list[str]:
 
 
 def _run(
-    args: Sequence[str], *, timeout: float, cwd: Path | None = None
+    args: Sequence[str],
+    *,
+    timeout: float,
+    cwd: Path | None = None,
+    cancel: threading.Event | None = None,
 ) -> subprocess.CompletedProcess[str]:
+    if cancel:
+        return _run_cancellable(args, timeout=timeout, cwd=cwd, cancel=cancel)
     return subprocess.run(
         args,
         cwd=cwd,
@@ -105,7 +116,61 @@ def _run(
     )
 
 
-def clone(url: str, dest: Path, *, timeout: float, _extra_config: Sequence[str] = ()) -> None:
+def _run_cancellable(
+    args: Sequence[str], *, timeout: float, cwd: Path | None, cancel: threading.Event
+) -> subprocess.CompletedProcess[str]:
+    """Like :func:`_run`, but stops Git when ``cancel`` is set."""
+    end = time.monotonic() + timeout
+    process = subprocess.Popen(
+        args,
+        cwd=cwd,
+        env=safe_env(),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        # Its own group, to stop the programs Git starts too.
+        start_new_session=True,
+    )
+    try:
+        while True:
+            cancelling.check(cancel)
+            try:
+                output, errors = process.communicate(timeout=cancelling.INTERVAL)
+                return subprocess.CompletedProcess(args, process.returncode, output, errors)
+            except subprocess.TimeoutExpired:
+                if time.monotonic() >= end:
+                    raise subprocess.TimeoutExpired(args, timeout) from None
+    except BaseException:
+        _stop_tree(process)
+        raise
+
+
+def _stop_tree(process: subprocess.Popen[str]) -> None:
+    """Stop Git and its children: the one that downloads would go on, writing in a folder that
+    is about to be deleted."""
+    if sys.platform == "win32":
+        taskkill = Path(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe")
+        subprocess.run(
+            [str(taskkill), "/T", "/F", "/PID", str(process.pid)], capture_output=True, check=False
+        )
+    else:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+    process.kill()
+    process.communicate()
+
+
+def clone(
+    url: str,
+    dest: Path,
+    *,
+    timeout: float,
+    cancel: threading.Event | None = None,
+    _extra_config: Sequence[str] = (),
+) -> None:
     """Shallow-clone ``url`` into the new directory ``dest``.
 
     ``_extra_config`` exists only for the test-suite (to clone a local fixture over ``file://``).
@@ -124,7 +189,7 @@ def clone(url: str, dest: Path, *, timeout: float, _extra_config: Sequence[str] 
             str(dest),
         ]
         try:
-            result = _run(args, timeout=timeout)
+            result = _run(args, timeout=timeout, cancel=cancel)
         except subprocess.TimeoutExpired:
             raise CloneTimeoutError(
                 f"Cloning took longer than {timeout:g} s and was stopped. "
@@ -134,7 +199,9 @@ def clone(url: str, dest: Path, *, timeout: float, _extra_config: Sequence[str] 
         raise CloneError(_clone_message(url, result.stderr))
 
 
-def remote_head(url: str, *, timeout: float = 30) -> tuple[str, str | None] | None:
+def remote_head(
+    url: str, *, timeout: float = 30, cancel: threading.Event | None = None
+) -> tuple[str, str | None] | None:
     """The commit and branch that :func:`clone` would download, without downloading them;
     ``None`` when the server does not say (cloning then explains why)."""
     with tempfile.TemporaryDirectory(prefix="devlens-hooks-") as hooks:
@@ -142,7 +209,7 @@ def remote_head(url: str, *, timeout: float = 30) -> tuple[str, str | None] | No
         try:
             # From an empty folder: the configuration of a repository around the current one
             # could send the request elsewhere.
-            result = _run(args, timeout=timeout, cwd=Path(hooks))
+            result = _run(args, timeout=timeout, cwd=Path(hooks), cancel=cancel)
         except subprocess.TimeoutExpired:
             return None
     if result.returncode != 0:
@@ -270,6 +337,7 @@ def read_history(
     *,
     timeout: float,
     fetch: bool = False,
+    cancel: threading.Event | None = None,
     _extra_config: Sequence[str] = (),
 ) -> HistoryLog:
     """The commits of the ``days`` before the analyzed commit, or all of them with ``None``.
@@ -280,7 +348,7 @@ def read_history(
     described in the result: the rest of the analysis does not need the history.
     """
     since = until = None
-    limit = _Deadline(timeout)
+    limit = _Deadline(timeout, cancel)
     with tempfile.TemporaryDirectory(prefix="devlens-hooks-") as hooks:
         try:
             args = safe_args(Path(hooks), f"safe.directory={repo.as_posix()}", *_extra_config)
@@ -310,7 +378,8 @@ def read_history(
 class _Deadline:
     """The time allowed for several commands together."""
 
-    def __init__(self, seconds: float) -> None:
+    def __init__(self, seconds: float, cancel: threading.Event | None = None) -> None:
+        self.cancel = cancel
         self._end = time.monotonic() + seconds
 
     def left(self) -> float:
@@ -322,7 +391,7 @@ class _GitFailedError(Exception):
 
 
 def _text(command: Sequence[str], repo: Path, limit: _Deadline) -> str:
-    result = _run(command, cwd=repo, timeout=limit.left())
+    result = _run(command, cwd=repo, timeout=limit.left(), cancel=limit.cancel)
     if result.returncode != 0:
         lines = [ln.strip() for ln in result.stderr.splitlines() if ln.strip()]
         raise _GitFailedError(lines[-1] if lines else "Git failed")

@@ -10,6 +10,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import threading
 from collections.abc import Callable, Collection, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import Literal
 
 from devlens import __version__, config
+from devlens import cancel as cancelling
 from devlens.architecture import analyze_architecture
 from devlens.cache import ReportCache, cache_key
 from devlens.code import analyze_code
@@ -78,6 +80,7 @@ def analyze(
     history: HistoryPeriod = DEFAULT_HISTORY,
     cache: ReportCache | None = None,
     progress: Progress | None = None,
+    cancel: threading.Event | None = None,
     cwd: Path | None = None,
 ) -> Report:
     """Analyze a local folder, an ``https://`` URL or a GitHub ``owner/repo``.
@@ -90,8 +93,15 @@ def analyze(
     ``history`` is how much of the Git history to read (D-090); ``None`` skips it.
     ``cache`` keeps the reports of remote repositories, to reuse them for the same commit
     (D-104).
+    ``cancel``, once set by another thread, soon stops the analysis with
+    :class:`~devlens.errors.AnalysisCancelledError` (D-110).
     """
-    say = progress or (lambda _message: None)
+
+    def say(message: str) -> None:
+        cancelling.check(cancel)
+        if progress:
+            progress(message)
+
     chosen = frozenset(explicit) if explicit is not None else frozenset()
     if limits is not None and explicit is None:
         chosen = frozenset(Limits.model_fields)
@@ -107,6 +117,7 @@ def analyze(
         option_path=str(config_file) if config_file else None,
         offline=offline,
         history=history,
+        cancel=cancel,
     )
     source = parse_source(text, cwd=cwd)
 
@@ -127,7 +138,7 @@ def analyze(
 
     if cache:
         say(f"Looking for the latest commit of {source.url}")
-        head = git.remote_head(source.url)
+        head = git.remote_head(source.url, cancel=cancel)
         saved = cache.load(key(head[0])) if head else None
         if head and saved and (again := _check_again(saved, head[1], settings, say)):
             cache.reused = saved.generated_at
@@ -136,7 +147,7 @@ def analyze(
     with _temporary_dir() as workdir:
         checkout = workdir / "repo"
         say(f"Cloning {source.url}")
-        git.clone(source.url, checkout, timeout=request.values.timeout_seconds)
+        git.clone(source.url, checkout, timeout=request.values.timeout_seconds, cancel=cancel)
         report = _analyze_dir(
             checkout,
             Source(kind="remote", location=source.url),
@@ -168,7 +179,7 @@ def _check_again(
         return None
     checks = DependencyChecks.again(saved.dependencies, offline=settings.offline)
     try:
-        dependencies, found = checks.result(say)
+        dependencies, found = checks.result(say, settings.cancel)
     except BaseException:
         checks.cancel()
         raise
@@ -188,13 +199,15 @@ def _check_again(
 @dataclass(frozen=True)
 class _Settings:
     """The ``--config`` file, read before anything else, its path as given, whether the online
-    checks are off, how much history to read and whether it has to be downloaded."""
+    checks are off, how much history to read, whether it has to be downloaded, and the event
+    that stops the analysis."""
 
     option: ConfigFile | None
     option_path: str | None
     offline: bool = False
     history: HistoryPeriod = None
     cloned: bool = False
+    cancel: threading.Event | None = None
 
 
 def _configure(
@@ -251,6 +264,7 @@ def _analyze_files(
             None if settings.history == "all" else settings.history,
             timeout=min(HISTORY_TIMEOUT, limits.timeout_seconds),
             fetch=settings.cloned,
+            cancel=settings.cancel,
         )
         if commit and settings.history is not None
         else None
@@ -266,7 +280,9 @@ def _analyze_files(
     # The online checks run while the code is analyzed, so the network costs little extra time.
     with _dependency_checks(stack.dependencies, locks, offline=settings.offline) as checks:
         say("Parsing code")
-        files, graph, tokens = analyze_code(root, files, stack.dependencies)
+        files, graph, tokens = analyze_code(
+            root, files, stack.dependencies, lambda: cancelling.check(settings.cancel)
+        )
         # D-070: without layers in the file, the minimal Rails rule in a Rails application.
         layers, layers_from = list(file.layers), "config" if file.layers else None
         if not layers and is_rails(stack):
@@ -281,12 +297,13 @@ def _analyze_files(
         say("Looking for duplicated code")
         duplication, duplication_findings = analyze_duplication(tokens, file.thresholds.duplication)
         rails_findings = analyze_rails(root, files, stack, file.thresholds, generated_at.date())
-        dependencies, dependency_findings = checks.result(say)
+        dependencies, dependency_findings = checks.result(say, settings.cancel)
     history, history_findings = None, list[Finding]()
     if log:
         if not log.done():
             say("Reading the Git history")
         history, history_findings = analyze_history(log.result(), files, file.thresholds.hotspot)
+    cancelling.check(settings.cancel)
     report = Report(
         tool=ToolInfo(version=__version__),
         generated_at=generated_at,
