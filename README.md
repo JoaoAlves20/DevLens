@@ -110,9 +110,11 @@ devlens info                                    # what this version analyzes
 levels; by default the folders with the most imports are opened while the diagram fits 30
 nodes) and `-o file`.
 
-**In the browser:** `devlens serve` opens a local page to analyze repositories and folders, follow
-the progress and keep the reports, showing how the score of each project changed. Only this computer
-can open it ([details](docs/serve.md)).
+**In the browser:** `devlens serve` opens a local dashboard to analyze repositories and folders and
+keep their reports, showing how the score of each project changed. Only this computer can open it
+([details](docs/serve.md)).
+
+![The dashboard of pallets/flask in devlens serve](docs/images/dashboard.png)
 
 **The same commit is analyzed once.** The report of a remote repository is kept in your cache
 folder (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` or `~/.cache/devlens`; change it
@@ -255,7 +257,7 @@ flowchart TB
 
 | Area | What DevLens will report |
 |---|---|
-| **Web UI** | The complete interface of `devlens serve`: a dashboard in a dark, graph-centric "HUD" style ([visual direction](docs/design/visual-direction.md)) with an interactive graph, treemap and dependency matrix |
+| **Web UI** | In `devlens serve`, views in a dark, graph-centric "HUD" style ([visual direction](docs/design/visual-direction.md)) with an interactive graph, treemap and dependency matrix |
 | **CI** | A GitHub Action that comments on pull requests with the change in health score |
 
 ## Development
@@ -276,6 +278,8 @@ uv run python -m devlens.schema         # regenerate schema/report.schema.json a
 uv run python scripts/pypi_readme.py    # regenerate the PyPI page after editing a README
 uv run --with pillow python scripts/readme_assets.py   # regenerate the previews above
 ```
+
+The interface of `devlens serve` is in [web/](web/README.md) (Node 24).
 
 ## How this project is built
 

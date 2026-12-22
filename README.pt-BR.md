@@ -111,9 +111,11 @@ O `devlens diagram` aceita as mesmas opções, mais `--format mermaid|dot`, `--d
 de pasta; por padrão abre primeiro as pastas com mais imports, enquanto o diagrama couber em 30
 nós) e `-o arquivo`.
 
-**No navegador:** `devlens serve` abre uma página local para analisar repositórios e pastas,
-acompanhar o andamento e guardar os relatórios, mostrando como a nota de cada projeto mudou. Só este
-computador consegue abrir ([detalhes](docs/serve.md), em inglês).
+**No navegador:** `devlens serve` abre um painel local para analisar repositórios e pastas e guardar
+os relatórios, mostrando como a nota de cada projeto mudou. Só este computador consegue abrir
+([detalhes](docs/serve.md), em inglês).
+
+![O painel de pallets/flask no devlens serve](docs/images/dashboard.pt-BR.png)
 
 **O mesmo commit só é analisado uma vez.** O relatório de um repositório remoto fica na sua pasta
 de cache (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` ou `~/.cache/devlens`; dá para
@@ -257,7 +259,7 @@ flowchart TB
 
 | Área | O que o DevLens vai reportar |
 |---|---|
-| **Interface web** | A interface completa do `devlens serve`: um painel no estilo "HUD" escuro, centrado no grafo ([direção visual](docs/design/visual-direction.md)), com grafo interativo, treemap e matriz de dependências |
+| **Interface web** | No `devlens serve`, visões no estilo "HUD" escuro, centrado no grafo ([direção visual](docs/design/visual-direction.md)), com grafo interativo, treemap e matriz de dependências |
 | **CI** | Uma GitHub Action que comenta nos pull requests a variação da nota de saúde |
 
 ## Desenvolvimento
@@ -278,6 +280,8 @@ uv run python -m devlens.schema         # regenera schema/report.schema.json ap�
 uv run python scripts/pypi_readme.py    # regenera a página do PyPI após editar um README
 uv run --with pillow python scripts/readme_assets.py   # regenera as prévias acima
 ```
+
+A interface do `devlens serve` fica em [web/](web/README.md) (Node 24).
 
 ## Como este projeto é construído
 
