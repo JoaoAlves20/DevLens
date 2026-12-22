@@ -338,7 +338,7 @@ def test_the_page_opens_from_a_link_and_its_own_requests_work(client: TestClient
     assert answer.status_code == 200
 
 
-@pytest.mark.parametrize("path", ["/", "/analysis/", "/no-such-page"])
+@pytest.mark.parametrize("path", ["/", "/analysis/"])
 def test_every_script_of_a_page_is_allowed_by_its_hash(client: TestClient, path: str) -> None:
     page = client.get(path)
     policy = page.headers["content-security-policy"]
@@ -354,7 +354,10 @@ def test_every_script_of_a_page_is_allowed_by_its_hash(client: TestClient, path:
 
 
 def test_the_interface_files(client: TestClient) -> None:
-    assert client.get("/no-such-page").status_code == 404
+    missing = client.get("/no-such-page")
+    assert missing.status_code == 404
+    assert "<script" not in missing.text
+    assert "script-src" not in missing.headers["content-security-policy"]
     moved = client.get("/analysis", follow_redirects=False)
     assert (moved.status_code, moved.headers["location"]) == (308, "/analysis/")
     for outside in ("/..%2f..%2fpyproject.toml", "/%5c..%5capp.py", "/../app.py", "/static/x"):

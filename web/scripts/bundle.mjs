@@ -39,6 +39,12 @@ function files(folder) {
 }
 
 segments(target);
+
+// The 404 page of Next.js is not the same in every build (the place of its <title> varies), and
+// devlens serve answers unknown addresses itself.
+for (const name of ["404.html", "404", "_not-found"]) {
+  rmSync(join(target, name), { recursive: true, force: true });
+}
 writeFileSync(
   join(target, "README.md"),
   "Built from `web/` by `npm run build`: do not edit. CI checks that it matches the source.\n",

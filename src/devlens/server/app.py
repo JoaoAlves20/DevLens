@@ -258,6 +258,12 @@ def _from_another_site(request: Request, origins: set[str]) -> bool:
     return not (opening and request.url.path == "/")
 
 
+_NOT_FOUND = (
+    '<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>DevLens</title>'
+    '<body style="background:#06080c;color:#d8e1ec;font:15px system-ui;text-align:center;'
+    'margin-top:15vh">This page does not exist. <a style="color:#34d5c8" href="/">DevLens</a>'
+)
+_NOT_FOUND_POLICY = "default-src 'none'; style-src-attr 'unsafe-inline'; frame-ancestors 'none'"
 _INLINE = re.compile(r"<(script|style)\b([^>]*)>(.*?)</\1>", re.DOTALL | re.IGNORECASE)
 
 
@@ -276,10 +282,9 @@ class _Pages:
         if found is None and self._file(f"{path}/index.html"):
             return RedirectResponse(f"/{path}/", status_code=308)
         if found is None:
-            missing = self._file("404.html")
-            if missing is None:
-                raise HTTPException(404, "Not found.")
-            return self._html(missing, status_code=404)
+            return HTMLResponse(
+                _NOT_FOUND, status_code=404, headers={"Content-Security-Policy": _NOT_FOUND_POLICY}
+            )
         if found.suffix == ".html":
             return self._html(found)
         return FileResponse(found, media_type=_TYPES.get(found.suffix, "application/octet-stream"))
@@ -293,12 +298,12 @@ class _Pages:
             return None
         return found
 
-    def _html(self, file: FilePath, *, status_code: int = 200) -> Response:
+    def _html(self, file: FilePath) -> Response:
         text = file.read_text(encoding="utf-8")
         if file not in self._policies:
             self._policies[file] = _policy(text)
         headers = {"Content-Security-Policy": self._policies[file]}
-        return HTMLResponse(text, status_code=status_code, headers=headers)
+        return HTMLResponse(text, headers=headers)
 
 
 def _policy(page: str) -> str:
