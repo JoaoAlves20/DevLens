@@ -70,7 +70,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          for i in 1 2 3 4 5 6; do
+          for i in $(seq 1 15); do
             rm -rf .next out && npx next build > /dev/null
             (cd out && find . -type f -print0 | sort -z | xargs -0 sha1sum) > /tmp/h$i.txt
             cp out/404.html /tmp/404-$i.html
