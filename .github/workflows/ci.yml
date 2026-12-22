@@ -61,7 +61,11 @@ jobs:
         run: |
           npm run build
           git add --all --intent-to-add ../src/devlens/server/static
-          git diff --exit-code --stat ../src/devlens/server/static
+          git diff --exit-code --stat ../src/devlens/server/static || {
+            git diff --word-diff=plain --word-diff-regex='[^"<> ,;]+' ../src/devlens/server/static \
+              | grep -o '.\{0,80\}\[-[^]]*-\]{+[^}]*+}.\{0,40\}' | head -40
+            exit 1
+          }
 
   test:
     name: Tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
