@@ -113,10 +113,11 @@ levels; by default the folders with the most imports are opened while the diagra
 nodes) and `-o file`.
 
 **In the browser:** `devlens serve` opens a local dashboard to analyze repositories and folders and
-keep their reports, showing how the score of each project changed. Only this computer can open it
-([details](https://github.com/JoaoAlves20/DevLens/blob/main/docs/serve.md)).
+keep their reports, showing how the score of each project changed. Its interactive dependency graph
+lights the blast radius of a file: every file a change there can reach. Only this computer can open
+it ([details](https://github.com/JoaoAlves20/DevLens/blob/main/docs/serve.md)).
 
-![The dashboard of pallets/flask in devlens serve](https://raw.githubusercontent.com/JoaoAlves20/DevLens/main/docs/images/dashboard.png)
+![The dependency graph of pallets/flask in devlens serve, with the blast radius of signals.py lit](https://raw.githubusercontent.com/JoaoAlves20/DevLens/main/docs/images/dashboard.png)
 
 **The same commit is analyzed once.** The report of a remote repository is kept in your cache
 folder (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` or `~/.cache/devlens`; change it
@@ -428,10 +429,11 @@ de pasta; por padrão abre primeiro as pastas com mais imports, enquanto o diagr
 nós) e `-o arquivo`.
 
 **No navegador:** `devlens serve` abre um painel local para analisar repositórios e pastas e guardar
-os relatórios, mostrando como a nota de cada projeto mudou. Só este computador consegue abrir
-([detalhes](https://github.com/JoaoAlves20/DevLens/blob/main/docs/serve.md), em inglês).
+os relatórios, mostrando como a nota de cada projeto mudou. O grafo de dependências interativo
+acende o raio de impacto de um arquivo: todos os arquivos que uma mudança nele pode atingir. Só este
+computador consegue abrir ([detalhes](https://github.com/JoaoAlves20/DevLens/blob/main/docs/serve.md), em inglês).
 
-![O painel de pallets/flask no devlens serve](https://raw.githubusercontent.com/JoaoAlves20/DevLens/main/docs/images/dashboard.pt-BR.png)
+![O grafo de dependências de pallets/flask no devlens serve, com o raio de impacto de signals.py aceso](https://raw.githubusercontent.com/JoaoAlves20/DevLens/main/docs/images/dashboard.pt-BR.png)
 
 **O mesmo commit só é analisado uma vez.** O relatório de um repositório remoto fica na sua pasta
 de cache (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` ou `~/.cache/devlens`; dá para

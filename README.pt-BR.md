@@ -112,10 +112,11 @@ de pasta; por padrão abre primeiro as pastas com mais imports, enquanto o diagr
 nós) e `-o arquivo`.
 
 **No navegador:** `devlens serve` abre um painel local para analisar repositórios e pastas e guardar
-os relatórios, mostrando como a nota de cada projeto mudou. Só este computador consegue abrir
-([detalhes](docs/serve.md), em inglês).
+os relatórios, mostrando como a nota de cada projeto mudou. O grafo de dependências interativo
+acende o raio de impacto de um arquivo: todos os arquivos que uma mudança nele pode atingir. Só este
+computador consegue abrir ([detalhes](docs/serve.md), em inglês).
 
-![O painel de pallets/flask no devlens serve](docs/images/dashboard.pt-BR.png)
+![O grafo de dependências de pallets/flask no devlens serve, com o raio de impacto de signals.py aceso](docs/images/dashboard.pt-BR.png)
 
 **O mesmo commit só é analisado uma vez.** O relatório de um repositório remoto fica na sua pasta
 de cache (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` ou `~/.cache/devlens`; dá para

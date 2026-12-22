@@ -13,6 +13,11 @@ project uses [Semantic Versioning](https://semver.org/).
 - The dashboard of `devlens serve` (Day 15), in the HUD style of D-028: the health score, the main
   numbers, the languages and the folders on the left; the areas and the most severe findings in the
   centre; the details of a finding, a folder or the analysis on the right (D-113 - D-117).
+- The interactive dependency graph (Day 16), the first tab of the dashboard: files grouped by
+  folder, coloured by folder, changes or layer, with zoom and a search. In projects above 400
+  files each folder starts closed and opens with a click. Clicking a file lights its blast radius,
+  every file that depends on it, and the inspector shows its imports, who changes it and its
+  functions by complexity (D-118 - D-121).
 - The HTML report is in English and Brazilian Portuguese: it opens in the language of the browser,
   and a button changes it (D-107, D-108). The other formats stay in English.
 

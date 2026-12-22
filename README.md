@@ -111,10 +111,11 @@ levels; by default the folders with the most imports are opened while the diagra
 nodes) and `-o file`.
 
 **In the browser:** `devlens serve` opens a local dashboard to analyze repositories and folders and
-keep their reports, showing how the score of each project changed. Only this computer can open it
-([details](docs/serve.md)).
+keep their reports, showing how the score of each project changed. Its interactive dependency graph
+lights the blast radius of a file: every file a change there can reach. Only this computer can open
+it ([details](docs/serve.md)).
 
-![The dashboard of pallets/flask in devlens serve](docs/images/dashboard.png)
+![The dependency graph of pallets/flask in devlens serve, with the blast radius of signals.py lit](docs/images/dashboard.png)
 
 **The same commit is analyzed once.** The report of a remote repository is kept in your cache
 folder (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` or `~/.cache/devlens`; change it

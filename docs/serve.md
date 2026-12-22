@@ -11,6 +11,14 @@ again shows how its score changed. Each analysis opens in a dashboard: the healt
 numbers, the languages and the folders, the areas of the score and the most severe findings, with the
 details of what you select. Ctrl+C stops the server, and any analysis in progress.
 
+The first tab of the dashboard is the dependency graph: each file is a dot, grouped by folder, and a
+line is an import. Scroll to zoom, drag to move, and colour the files by folder, by how often they
+change (from the Git history) or by the layers of `devlens.toml`. In a project with more than 400
+files each folder starts closed, as one dot; click it, or use the button in its details, to open it.
+Click a file, or find it with the search box, to light its blast radius: every file that depends on
+it, directly or not, so what a change there can reach. Its details show its imports, who changes it
+and its functions by complexity.
+
 `devlens analyze` in the terminal is separate: its reports do not appear in the page.
 
 ## Where the analyses are
