@@ -66,6 +66,14 @@ jobs:
               | grep -o '.\{0,80\}\[-[^]]*-\]{+[^}]*+}.\{0,40\}' | head -40
             exit 1
           }
+      - name: TEMPORARY - is the build the same every time
+        run: |
+          for i in 1 2 3 4 5; do
+            rm -rf .next out && npx next build > /dev/null
+            (cd out && find . -type f -print0 | sort -z | xargs -0 sha1sum) > /tmp/h$i.txt
+            cp out/404.html /tmp/404-$i.html
+            cmp -s /tmp/h1.txt /tmp/h$i.txt || { echo "build $i differs:"; diff /tmp/h1.txt /tmp/h$i.txt; diff <(tr '"' '\n' < /tmp/404-1.html) <(tr '"' '\n' < /tmp/404-$i.html) | head -20; }
+          done
 
   test:
     name: Tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
