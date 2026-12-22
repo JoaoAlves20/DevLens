@@ -15,10 +15,12 @@ dist/
 coverage.xml
 htmlcov/
 
-# Node / web (from Day 14)
+# Node / web (Day 15)
 node_modules/
 web/.next/
 web/out/
+web/next-env.d.ts
+web/*.tsbuildinfo
 
 # DevLens runtime data (from Day 12)
 .devlens/

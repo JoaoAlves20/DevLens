@@ -1,0 +1,176 @@
+"use client";
+
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+
+export type Language = "en" | "pt";
+
+const WORDS = {
+  // Home
+  analyze: ["Analyze", "Analisar"],
+  source: ["owner/repo, https:// address or folder", "dono/repo, endereço https:// ou pasta"],
+  offline: ["Do not look up vulnerabilities online", "Não consultar vulnerabilidades online"],
+  noCache: [
+    "Analyze again even if this commit is saved",
+    "Analisar de novo mesmo que este commit esteja salvo",
+  ],
+  queue: ["Queue", "Fila"],
+  saved: ["Saved analyses", "Análises salvas"],
+  none: [
+    "None yet. Try pallets/flask, or the folder of one of your projects.",
+    "Nenhuma ainda. Experimente pallets/flask ou a pasta de um projeto seu.",
+  ],
+  project: ["Project", "Projeto"],
+  score: ["Score", "Nota"],
+  findings: ["Findings", "Achados"],
+  when: ["When", "Quando"],
+  partial: ["partial", "parcial"],
+  remove: ["Delete", "Apagar"],
+  sure: ["Delete?", "Apagar?"],
+  stop: ["Cancel", "Cancelar"],
+  dismiss: ["Hide", "Ocultar"],
+  queued: ["Waiting", "Na fila"],
+  running: ["Starting", "Começando"],
+  cancelling: ["Stopping", "Parando"],
+  cancelled: ["Cancelled", "Cancelada"],
+  failed: ["Failed", "Falhou"],
+  done: ["Done", "Pronta"],
+  changeSince: ["{n} since the previous analysis", "{n} desde a análise anterior"],
+  lost: [
+    "DevLens is not answering: is it still running?",
+    "O DevLens não responde: ele ainda está aberto?",
+  ],
+  // Dashboard
+  back: ["Analyses", "Análises"],
+  loading: ["Reading the report", "Lendo o relatório"],
+  missing: ["This analysis does not exist.", "Esta análise não existe."],
+  report: ["Report", "Relatório"],
+  healthScore: ["Health score", "Nota de saúde"],
+  grade: ["Grade {grade}", "Conceito {grade}"],
+  notMeasured: ["Partial score. Not measured:", "Nota parcial. Não foi medido:"],
+  numbers: ["Numbers", "Números"],
+  files: ["Files", "Arquivos"],
+  codeLines: ["Lines of code", "Linhas de código"],
+  functions: ["Functions", "Funções"],
+  packages: ["Packages", "Pacotes"],
+  vulnerable: ["Vulnerable packages", "Pacotes vulneráveis"],
+  cycles: ["Import cycles", "Ciclos de imports"],
+  repeated: ["Repeated code", "Código repetido"],
+  commits: ["Commits", "Commits"],
+  languages: ["Languages", "Linguagens"],
+  other: ["Other", "Outras"],
+  explorer: ["Explorer", "Explorador"],
+  overview: ["Overview", "Visão geral"],
+  areas: ["Areas", "Áreas"],
+  weight: ["{n}% of the score", "{n}% da nota"],
+  architecture: ["Architecture", "Arquitetura"],
+  code: ["Code", "Código"],
+  dependencies: ["Dependencies", "Dependências"],
+  duplication: ["Duplication", "Duplicação"],
+  hygiene: ["Hygiene", "Higiene"],
+  mostSevere: ["Most severe findings", "Achados mais graves"],
+  ofTotal: ["{shown} of {total}", "{shown} de {total}"],
+  noFindings: ["No findings.", "Nenhum achado."],
+  inspector: ["Inspector", "Inspetor"],
+  analysis: ["Analysis", "Análise"],
+  commit: ["Commit", "Commit"],
+  branch: ["Branch", "Branch"],
+  analyzedAt: ["Analyzed", "Analisado"],
+  version: ["DevLens", "DevLens"],
+  technologies: ["Technologies", "Tecnologias"],
+  history: ["Git history", "Histórico do Git"],
+  authors: ["Authors", "Autores"],
+  skipped: ["Skipped files", "Arquivos pulados"],
+  folder: ["Folder", "Pasta"],
+  size: ["Size", "Tamanho"],
+  imports: ["Imports", "Imports"],
+  fanIn: ["Imported by files of other folders", "Importada por arquivos de outras pastas"],
+  fanOut: ["Imports files of other folders", "Importa arquivos de outras pastas"],
+  finding: ["Finding", "Achado"],
+  where: ["Where", "Onde"],
+  otherPlaces: ["Other places", "Outros lugares"],
+  close: ["Close", "Fechar"],
+  root: ["(root)", "(raiz)"],
+  collapse: ["Collapse", "Recolher"],
+  expand: ["Expand", "Expandir"],
+  info: ["info", "info"],
+  low: ["low", "baixa"],
+  medium: ["medium", "média"],
+  high: ["high", "alta"],
+  critical: ["critical", "crítica"],
+} as const satisfies Record<string, readonly [string, string]>;
+
+export type Word = keyof typeof WORDS;
+
+/** What the engine says at each step (devlens.analyze), by how the sentence starts. */
+const STEPS: [string, string][] = [
+  ["Looking for the latest commit of", "Procurando o último commit de"],
+  ["Cloning", "Clonando"],
+  ["Reading the Git history", "Lendo o histórico do Git"],
+  ["Reading", "Lendo"],
+  ["Listing files", "Listando arquivos"],
+  ["Counting lines", "Contando linhas"],
+  ["Detecting technologies", "Detectando tecnologias"],
+  ["Parsing code", "Lendo o código"],
+  ["Measuring architecture", "Medindo a arquitetura"],
+  ["Looking for duplicated code", "Procurando código duplicado"],
+  ["Checking known vulnerabilities", "Consultando vulnerabilidades conhecidas"],
+  ["Looking up latest versions and licenses", "Consultando últimas versões e licenças"],
+];
+
+export function translate(
+  language: Language,
+  word: Word,
+  values: Record<string, string | number> = {},
+): string {
+  const text = WORDS[word][language === "pt" ? 1 : 0];
+  return text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ""));
+}
+
+export function step(language: Language, text: string): string {
+  if (language === "en") return text;
+  const known = STEPS.find(([start]) => text.startsWith(start));
+  return known ? known[1] + text.slice(known[0].length) : text;
+}
+
+interface Context {
+  language: Language;
+  setLanguage: (language: Language) => void;
+  t: (word: Word, values?: Record<string, string | number>) => string;
+  /** Numbers in the language of the page: 1,184 or 1.184. */
+  n: (value: number, options?: Intl.NumberFormatOptions) => string;
+  date: (iso: string) => string;
+}
+
+const LanguageContext = createContext<Context | null>(null);
+const KEY = "devlens.language";
+
+export function LanguageProvider({ children }: { children: ReactNode }) {
+  const [language, setLanguage] = useState<Language>("en");
+  useEffect(() => {
+    const saved = localStorage.getItem(KEY);
+    const chosen = saved === "en" || saved === "pt" ? saved : null;
+    setLanguage(chosen ?? (/^pt\b/i.test(navigator.language) ? "pt" : "en"));
+  }, []);
+  useEffect(() => {
+    document.documentElement.lang = language === "pt" ? "pt-BR" : "en";
+  }, [language]);
+  const locale = language === "pt" ? "pt-BR" : "en";
+  const value: Context = {
+    language,
+    setLanguage: (chosen) => {
+      localStorage.setItem(KEY, chosen);
+      setLanguage(chosen);
+    },
+    t: (word, values) => translate(language, word, values),
+    n: (number, options) => number.toLocaleString(locale, options),
+    date: (iso) =>
+      new Date(iso).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }),
+  };
+  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
+}
+
+export function useLanguage(): Context {
+  const found = useContext(LanguageContext);
+  if (!found) throw new Error("useLanguage outside LanguageProvider");
+  return found;
+}

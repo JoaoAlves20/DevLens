@@ -1,3 +1,6 @@
+# The build of the interface is written by Next.js and checked by CI as it is.
+exclude: ^(src/devlens/server/static/|web/lib/report\.gen\.ts$)
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0

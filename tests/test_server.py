@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import gzip
+import hashlib
 import json
+import re
 import socket
 import sqlite3
 import threading
@@ -20,9 +23,10 @@ from typer.testing import CliRunner
 
 from devlens.cli import app as cli
 from devlens.errors import AnalysisCancelledError, DevLensError
-from devlens.report import Health, Report
+from devlens.report import Finding, Health, Report, Severity
+from devlens.rules import RULES
 from devlens.server import run
-from devlens.server.app import _loop_error, create_app
+from devlens.server.app import STATIC, _loop_error, create_app
 from devlens.server.jobs import KEPT, AnalysisRequest, Job, JobStatus, ThreadRunner
 from devlens.server.store import Store, StoreError, default_folder
 from tests.test_health import make_report
@@ -326,11 +330,67 @@ def test_the_page_opens_from_a_link_and_its_own_requests_work(client: TestClient
     page = client.get("/", headers=link)
     assert page.status_code == 200
     policy = page.headers["content-security-policy"]
-    assert "default-src 'none'" in policy and "unsafe" not in policy
+    assert "default-src 'none'" in policy
+    assert "unsafe" not in policy.replace("style-src-attr 'unsafe-inline'", "")
     assert page.headers["x-frame-options"] == "DENY"
     own = {"origin": f"http://localhost:{PORT}", "sec-fetch-site": "same-origin"}
     answer = client.get("/api/jobs", headers={**own, "host": f"localhost:{PORT}"})
     assert answer.status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/", "/analysis/", "/no-such-page"])
+def test_every_script_of_a_page_is_allowed_by_its_hash(client: TestClient, path: str) -> None:
+    page = client.get(path)
+    policy = page.headers["content-security-policy"]
+    inline = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", page.text, re.DOTALL)
+    assert inline, "Next.js pages have inline scripts"
+    for script in inline:
+        digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+        assert f"'sha256-{digest}'" in policy
+    for source in re.findall(r'<script[^>]*\bsrc="([^"]+)"', page.text):
+        answer = client.get(source)
+        assert answer.status_code == 200
+        assert answer.headers["content-type"].startswith("text/javascript")
+
+
+def test_the_interface_files(client: TestClient) -> None:
+    assert client.get("/no-such-page").status_code == 404
+    moved = client.get("/analysis", follow_redirects=False)
+    assert (moved.status_code, moved.headers["location"]) == (308, "/analysis/")
+    for outside in ("/..%2f..%2fpyproject.toml", "/%5c..%5capp.py", "/../app.py", "/static/x"):
+        assert client.get(outside).status_code == 404
+    unknown = client.get("/api/nothing")
+    assert unknown.status_code == 404
+    assert unknown.json() == {"detail": "Not found."}
+    fonts = [f for f in STATIC.rglob("*.woff2")]
+    assert fonts, "the fonts are in the package"
+    font = client.get("/" + fonts[0].relative_to(STATIC).as_posix())
+    assert font.headers["content-type"] == "font/woff2"
+
+
+def test_rules_and_portuguese(client: TestClient, store: Store) -> None:
+    rules = client.get("/api/rules").json()
+    assert set(rules["en"]) == set(rules["pt"]) == set(RULES)
+    assert rules["pt"]["architecture.cycle"]["title"] != rules["en"]["architecture.cycle"]["title"]
+    report = scored(80).model_copy(
+        update={
+            "findings": [
+                Finding(
+                    rule_id="architecture.cycle", severity=Severity.MEDIUM, message="unknown shape"
+                ),
+                Finding(
+                    rule_id="structure.large-file",
+                    severity=Severity.LOW,
+                    message="a.py has 2,000 lines of code.",
+                ),
+            ]
+        }
+    )
+    saved = store.add(report)
+    translated = client.get(f"/api/analyses/{saved}/portuguese").json()
+    assert translated["findings"] == [None, "a.py tem 2.000 linhas de código."]
+    assert report.health
+    assert set(translated["areas"]) == {area.id for area in report.health.areas}
 
 
 def test_a_closed_tab_is_not_an_error(caplog: pytest.LogCaptureFixture) -> None:

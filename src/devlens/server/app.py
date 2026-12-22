@@ -7,7 +7,8 @@ It can read any folder of the user, so only the user's own browser page may talk
   this page (DNS rebinding);
 - a request that another site started is refused, and no answer allows other origins to read it;
 - reports show text of the analyzed repository, so they are opened in a sandbox, without access to
-  this API even if some of it managed to run.
+  this API even if some of it managed to run;
+- the interface (``web/``, built into ``static/``) runs only its own scripts.
 """
 
 from __future__ import annotations
@@ -19,20 +20,21 @@ import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from enum import StrEnum
-from importlib.resources import files as package_files
+from pathlib import Path as FilePath
 from typing import Annotated, Any
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Path, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
 from devlens import __version__
 from devlens.errors import DevLensError
 from devlens.ingest.source import parse_source
 from devlens.report import Report
-from devlens.reports import render_html, render_markdown, render_sarif
+from devlens.reports import portuguese, render_html, render_markdown, render_sarif
 from devlens.reports.common import display_name
+from devlens.rules import RULES, Rule, rule
 from devlens.server.jobs import AnalysisRequest, Job, JobRunner
 from devlens.server.store import AnalysisSummary, Store, StoreError
 
@@ -44,6 +46,20 @@ _HEADERS = {
     "X-Frame-Options": "DENY",
 }
 #: No ``allow-same-origin``: for the browser, a report is not part of this site.
+#: The built interface (``npm run build`` in ``web/``).
+STATIC = FilePath(__file__).with_name("static")
+_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json",
+    # What Next.js loads when it moves between pages.
+    ".txt": "text/x-component",
+    ".woff2": "font/woff2",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".png": "image/png",
+}
 _SANDBOX = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox"
 #: SQLite has no larger id, and refuses to look for one.
 _Id = Annotated[int, Path(ge=1, lt=2**63)]
@@ -69,6 +85,26 @@ class Info(BaseModel):
     version: str = __version__
 
 
+class RuleText(BaseModel):
+    title: str
+    help: str
+
+
+class Rules(BaseModel):
+    """What every rule means, in both languages of the interface."""
+
+    en: dict[str, RuleText]
+    pt: dict[str, RuleText]
+
+
+class Portuguese(BaseModel):
+    """The sentences of one report in Portuguese; ``None`` where the shape is not known, and the
+    English one is shown (D-108)."""
+
+    findings: list[str | None]
+    areas: dict[str, str | None]
+
+
 def create_app(store: Store, runner: JobRunner, *, port: int) -> FastAPI:
     """The application for the address ``http://127.0.0.1:<port>``."""
 
@@ -86,7 +122,7 @@ def create_app(store: Store, runner: JobRunner, *, port: int) -> FastAPI:
     if port == 80:
         hosts |= {"127.0.0.1", "localhost"}
     origins = {f"http://{host}" for host in hosts}
-    page, page_policy = _page()
+    pages = _Pages(STATIC)
 
     @app.middleware("http")
     async def protect(
@@ -105,10 +141,6 @@ def create_app(store: Store, runner: JobRunner, *, port: int) -> FastAPI:
     async def store_failed(_request: Request, error: StoreError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=500)
 
-    @app.get("/", include_in_schema=False)
-    def home() -> HTMLResponse:
-        return HTMLResponse(page, headers={"Content-Security-Policy": page_policy})
-
     @app.get("/api/info")
     def info() -> Info:
         return Info()
@@ -122,6 +154,24 @@ def create_app(store: Store, runner: JobRunner, *, port: int) -> FastAPI:
     def analysis(analysis_id: _Id) -> Response:
         """The report, in the report contract (docs/report-format.md)."""
         return Response(_find(analysis_id).model_dump_json(), media_type="application/json")
+
+    @app.get("/api/analyses/{analysis_id}/portuguese")
+    def translation(analysis_id: _Id) -> Portuguese:
+        found = _find(analysis_id)
+        return Portuguese(
+            findings=[portuguese.message(f.rule_id, f.message) for f in found.findings],
+            areas={a.id: portuguese.detail(a.detail) for a in found.health.areas}
+            if found.health
+            else {},
+        )
+
+    @app.get("/api/rules")
+    def rules() -> Rules:
+        def texts(known: dict[str, Rule]) -> dict[str, RuleText]:
+            return {key: RuleText(title=r.title, help=r.help) for key, r in known.items()}
+
+        translated = {key: portuguese.RULES.get(key) or rule(key) for key in RULES}
+        return Rules(en=texts(RULES), pt=texts(translated))
 
     @app.get("/api/analyses/{analysis_id}/report.{report_format}")
     def report(analysis_id: _Id, report_format: ReportFormat) -> Response:
@@ -163,6 +213,14 @@ def create_app(store: Store, runner: JobRunner, *, port: int) -> FastAPI:
         """Stop it: at once when it is waiting, at its next step when it runs."""
         return _known(runner.cancel(job_id))
 
+    @app.get("/api/{rest:path}", include_in_schema=False)
+    def unknown(rest: str) -> None:
+        raise HTTPException(404, "Not found.")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def interface(path: str) -> Response:
+        return pages.answer(path)
+
     def _find(analysis_id: int) -> Report:
         found = store.report(analysis_id)
         if found is None:
@@ -200,18 +258,59 @@ def _from_another_site(request: Request, origins: set[str]) -> bool:
     return not (opening and request.url.path == "/")
 
 
-def _page() -> tuple[str, str]:
-    """The page and its policy: only its own script and style, and only this server."""
-    folder = package_files("devlens.server")
-    text = folder.joinpath("home.html").read_text(encoding="utf-8")
+_INLINE = re.compile(r"<(script|style)\b([^>]*)>(.*?)</\1>", re.DOTALL | re.IGNORECASE)
 
-    def digest(tag: str) -> str:
-        content = text.split(f"<{tag}>", 1)[1].split(f"</{tag}>", 1)[0]
-        return base64.b64encode(hashlib.sha256(content.encode()).digest()).decode()
 
-    policy = (
-        f"default-src 'none'; style-src 'sha256-{digest('style')}'; "
-        f"script-src 'sha256-{digest('script')}'; connect-src 'self'; base-uri 'none'; "
-        "form-action 'none'; frame-ancestors 'none'"
+class _Pages:
+    """The files of the interface. Next.js writes small scripts into its pages: each page lets
+    exactly those run, by their hashes, besides the files of the interface itself."""
+
+    def __init__(self, folder: FilePath) -> None:
+        self._folder = folder.resolve()
+        self._policies: dict[FilePath, str] = {}
+
+    def answer(self, path: str) -> Response:
+        if path == "" or path.endswith("/"):
+            path += "index.html"
+        found = self._file(path)
+        if found is None and self._file(f"{path}/index.html"):
+            return RedirectResponse(f"/{path}/", status_code=308)
+        if found is None:
+            missing = self._file("404.html")
+            if missing is None:
+                raise HTTPException(404, "Not found.")
+            return self._html(missing, status_code=404)
+        if found.suffix == ".html":
+            return self._html(found)
+        return FileResponse(found, media_type=_TYPES.get(found.suffix, "application/octet-stream"))
+
+    def _file(self, path: str) -> FilePath | None:
+        """Only files inside the folder of the interface."""
+        if "\\" in path or "\x00" in path:
+            return None
+        found = (self._folder / path).resolve()
+        if not found.is_relative_to(self._folder) or not found.is_file():
+            return None
+        return found
+
+    def _html(self, file: FilePath, *, status_code: int = 200) -> Response:
+        text = file.read_text(encoding="utf-8")
+        if file not in self._policies:
+            self._policies[file] = _policy(text)
+        headers = {"Content-Security-Policy": self._policies[file]}
+        return HTMLResponse(text, status_code=status_code, headers=headers)
+
+
+def _policy(page: str) -> str:
+    hashes: dict[str, list[str]] = {"script": [], "style": []}
+    for tag, attributes, content in _INLINE.findall(page):
+        if "src=" not in attributes.lower():
+            digest = base64.b64encode(hashlib.sha256(content.encode()).digest()).decode()
+            hashes[tag.lower()].append(f"'sha256-{digest}'")
+    return (
+        f"default-src 'none'; script-src 'self' {' '.join(sorted(set(hashes['script'])))}; "
+        f"style-src 'self' {' '.join(sorted(set(hashes['style'])))}; "
+        # The widths of the bars and the colours of the languages.
+        "style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self' data:; "
+        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     )
-    return text, policy

@@ -112,9 +112,11 @@ devlens info                                    # what this version analyzes
 levels; by default the folders with the most imports are opened while the diagram fits 30
 nodes) and `-o file`.
 
-**In the browser:** `devlens serve` opens a local page to analyze repositories and folders, follow
-the progress and keep the reports, showing how the score of each project changed. Only this computer
-can open it ([details](https://github.com/JoaoAlves20/DevLens/blob/main/docs/serve.md)).
+**In the browser:** `devlens serve` opens a local dashboard to analyze repositories and folders and
+keep their reports, showing how the score of each project changed. Only this computer can open it
+([details](https://github.com/JoaoAlves20/DevLens/blob/main/docs/serve.md)).
+
+![The dashboard of pallets/flask in devlens serve](https://raw.githubusercontent.com/JoaoAlves20/DevLens/main/docs/images/dashboard.png)
 
 **The same commit is analyzed once.** The report of a remote repository is kept in your cache
 folder (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` or `~/.cache/devlens`; change it
@@ -257,7 +259,7 @@ flowchart TB
 
 | Area | What DevLens will report |
 |---|---|
-| **Web UI** | The complete interface of `devlens serve`: a dashboard in a dark, graph-centric "HUD" style ([visual direction](https://github.com/JoaoAlves20/DevLens/blob/main/docs/design/visual-direction.md)) with an interactive graph, treemap and dependency matrix |
+| **Web UI** | In `devlens serve`, views in a dark, graph-centric "HUD" style ([visual direction](https://github.com/JoaoAlves20/DevLens/blob/main/docs/design/visual-direction.md)) with an interactive graph, treemap and dependency matrix |
 | **CI** | A GitHub Action that comments on pull requests with the change in health score |
 
 ## Development
@@ -278,6 +280,8 @@ uv run python -m devlens.schema         # regenerate schema/report.schema.json a
 uv run python scripts/pypi_readme.py    # regenerate the PyPI page after editing a README
 uv run --with pillow python scripts/readme_assets.py   # regenerate the previews above
 ```
+
+The interface of `devlens serve` is in [web/](https://github.com/JoaoAlves20/DevLens/blob/main/web/README.md) (Node 24).
 
 ## How this project is built
 
@@ -423,9 +427,11 @@ O `devlens diagram` aceita as mesmas opções, mais `--format mermaid|dot`, `--d
 de pasta; por padrão abre primeiro as pastas com mais imports, enquanto o diagrama couber em 30
 nós) e `-o arquivo`.
 
-**No navegador:** `devlens serve` abre uma página local para analisar repositórios e pastas,
-acompanhar o andamento e guardar os relatórios, mostrando como a nota de cada projeto mudou. Só este
-computador consegue abrir ([detalhes](https://github.com/JoaoAlves20/DevLens/blob/main/docs/serve.md), em inglês).
+**No navegador:** `devlens serve` abre um painel local para analisar repositórios e pastas e guardar
+os relatórios, mostrando como a nota de cada projeto mudou. Só este computador consegue abrir
+([detalhes](https://github.com/JoaoAlves20/DevLens/blob/main/docs/serve.md), em inglês).
+
+![O painel de pallets/flask no devlens serve](https://raw.githubusercontent.com/JoaoAlves20/DevLens/main/docs/images/dashboard.pt-BR.png)
 
 **O mesmo commit só é analisado uma vez.** O relatório de um repositório remoto fica na sua pasta
 de cache (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` ou `~/.cache/devlens`; dá para
@@ -569,7 +575,7 @@ flowchart TB
 
 | Área | O que o DevLens vai reportar |
 |---|---|
-| **Interface web** | A interface completa do `devlens serve`: um painel no estilo "HUD" escuro, centrado no grafo ([direção visual](https://github.com/JoaoAlves20/DevLens/blob/main/docs/design/visual-direction.md)), com grafo interativo, treemap e matriz de dependências |
+| **Interface web** | No `devlens serve`, visões no estilo "HUD" escuro, centrado no grafo ([direção visual](https://github.com/JoaoAlves20/DevLens/blob/main/docs/design/visual-direction.md)), com grafo interativo, treemap e matriz de dependências |
 | **CI** | Uma GitHub Action que comenta nos pull requests a variação da nota de saúde |
 
 ## Desenvolvimento
@@ -590,6 +596,8 @@ uv run python -m devlens.schema         # regenera schema/report.schema.json ap�
 uv run python scripts/pypi_readme.py    # regenera a página do PyPI após editar um README
 uv run --with pillow python scripts/readme_assets.py   # regenera as prévias acima
 ```
+
+A interface do `devlens serve` fica em [web/](https://github.com/JoaoAlves20/DevLens/blob/main/web/README.md) (Node 24).
 
 ## Como este projeto é construído
 

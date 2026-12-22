@@ -1,0 +1,26 @@
+{
+  "name": "devlens-web",
+  "private": true,
+  "description": "The interface of devlens serve. The build is copied to src/devlens/server/static.",
+  "scripts": {
+    "build": "next build && node scripts/bundle.mjs",
+    "types": "node scripts/types.mjs",
+    "check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "json-schema-to-typescript": "16.0.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}
