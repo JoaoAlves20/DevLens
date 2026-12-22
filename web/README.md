@@ -19,6 +19,9 @@ To see a change, build it and run `uv run devlens serve`: the server only answer
 
 - `app/`: the pages: `page.tsx` (analyses) and `analysis/page.tsx` (dashboard).
 - `components/ui.tsx`: the HUD components ([visual direction](../docs/design/visual-direction.md)).
+- `components/Graph.tsx`, `GraphView.tsx` and `FileDetails.tsx`: the dependency graph on a canvas
+  (d3-force) and the details of a file.
 - `lib/`: the API, the words in English and Portuguese, and what the dashboard computes from the
-  report.
+  report; `lib/graph.ts` repeats in TypeScript the folder groups of the diagram and the blast
+  radius of the architecture, and its tests check them.
 - `app/fonts/`: JetBrains Mono and Inter (Latin characters only), under the SIL Open Font License.

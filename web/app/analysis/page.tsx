@@ -1,9 +1,13 @@
 "use client";
 
-// The dashboard of one analysis: sidebar, canvas and inspector (D-028, D-113, D-114).
+// The dashboard of one analysis: sidebar, canvas and inspector (D-028, D-113, D-114, D-118).
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FileDetails } from "@/components/FileDetails";
+import type { ColourBy } from "@/components/Graph";
+import { GraphView } from "@/components/GraphView";
 import { Badge, LanguageBar, Meter, Panel, Ring, Scanning, TopBar, Tree } from "@/components/ui";
 import { api, ApiError, LostError, reportFile, type Portuguese, type Rules } from "@/lib/api";
+import { model as graphModel } from "@/lib/graph";
 import { useLanguage, type Word } from "@/lib/i18n";
 import type { Finding, Report } from "@/lib/report.gen";
 import {
@@ -26,7 +30,11 @@ const TOP = 12;
 const MISSING = "missing";
 const LOST = "lost";
 
-type Selection = { kind: "project" } | { kind: "finding"; index: number } | { kind: "folder"; path: string };
+type Selection =
+  | { kind: "project" }
+  | { kind: "finding"; index: number }
+  | { kind: "folder"; path: string }
+  | { kind: "file"; path: string };
 
 export default function Analysis() {
   const { language } = useLanguage();
@@ -138,6 +146,41 @@ function Dashboard({
     }
   }, [selection]);
   const rule = (ruleId: string) => rules[ruleId] ?? english[ruleId] ?? { title: ruleId, help: "" };
+  const graph = useMemo(() => graphModel(report), [report]);
+  const hasGraph = graph.groups.size > 0;
+  const [tab, setTab] = useState<"graph" | "overview">(hasGraph ? "graph" : "overview");
+  const [colourBy, setColourBy] = useState<ColourBy>("folder");
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const groupNames = useMemo(() => new Set(graph.groups.values()), [graph]);
+  const toggle = (group: string) => {
+    const next = new Set(open);
+    if (next.has(group)) next.delete(group);
+    else next.add(group);
+    setOpen(next);
+  };
+  // The closed folders of the graph a folder of the explorer stands for: itself, the ones inside
+  // it, or the one it is inside.
+  const groupsOf = (folder: string): string[] =>
+    [...groupNames].filter(
+      (g) => folder === "." || g === folder || g.startsWith(`${folder}/`) || (g !== "." && folder.startsWith(`${g}/`)),
+    );
+  const toggleAll = (groups: string[]) => {
+    const next = new Set(open);
+    const close = groups.every((g) => next.has(g));
+    for (const g of groups) {
+      if (close) next.delete(g);
+      else next.add(g);
+    }
+    setOpen(next);
+  };
+  const byFile = useMemo(() => {
+    const found = new Map<string, typeof findings>();
+    for (const item of findings) {
+      const path = item.finding.location?.path;
+      if (path) found.set(path, [...(found.get(path) ?? []), item]);
+    }
+    return found;
+  }, [findings]);
 
   return (
     <div className="page dashboard">
@@ -192,10 +235,38 @@ function Dashboard({
 
         <main className="canvas">
           <div className="tabs" role="tablist">
-            <button type="button" role="tab" aria-selected="true">
+            {hasGraph && (
+              <button type="button" role="tab" aria-selected={tab === "graph"} onClick={() => setTab("graph")}>
+                {t("graph")}
+              </button>
+            )}
+            <button type="button" role="tab" aria-selected={tab === "overview"} onClick={() => setTab("overview")}>
               {t("overview")}
             </button>
           </div>
+          {tab === "graph" && hasGraph ? (
+            <GraphView
+              report={report}
+              model={graph}
+              open={open}
+              colourBy={colourBy}
+              onColourBy={setColourBy}
+              highlight={
+                selection.kind === "file"
+                  ? { file: selection.path }
+                  : selection.kind === "folder"
+                    ? { folder: selection.path }
+                    : {}
+              }
+              onFile={(path) => onSelect(path ? { kind: "file", path } : { kind: "project" })}
+              onGroup={(group) => {
+                toggle(group);
+                onSelect({ kind: "folder", path: group });
+              }}
+            />
+          ) : (
+          <>
+          {!hasGraph && <p className="note">{t("noGraph")}</p>}
           <Areas report={report} portuguese={portuguese} />
           <Panel
             title={t("mostSevere")}
@@ -228,6 +299,8 @@ function Dashboard({
               </ul>
             )}
           </Panel>
+          </>
+          )}
         </main>
 
         <aside className="inspector" aria-live="polite" ref={inspector}>
@@ -239,8 +312,29 @@ function Dashboard({
               rule={rule(all[selection.index]?.rule_id ?? "")}
               onClose={() => onSelect({ kind: "project" })}
             />
+          ) : selection.kind === "file" && graph.groups.has(selection.path) ? (
+            <FileDetails
+              report={report}
+              model={graph}
+              path={selection.path}
+              findings={byFile.get(selection.path) ?? []}
+              title={(ruleId) => rule(ruleId).title}
+              onFile={(path) => onSelect({ kind: "file", path })}
+              onFinding={(index) => onSelect({ kind: "finding", index })}
+              onClose={() => onSelect({ kind: "project" })}
+            />
           ) : selection.kind === "folder" && tree ? (
-            <FolderDetails report={report} folder={find(tree, selection.path)} onClose={() => onSelect({ kind: "project" })} />
+            <FolderDetails
+              report={report}
+              folder={find(tree, selection.path)}
+              graph={(() => {
+                const groups = graph.large ? groupsOf(selection.path) : [];
+                return groups.length
+                  ? { open: groups.every((g) => open.has(g)), toggle: () => toggleAll(groups) }
+                  : null;
+              })()}
+              onClose={() => onSelect({ kind: "project" })}
+            />
           ) : (
             <ProjectDetails report={report} />
           )}
@@ -369,7 +463,17 @@ function FindingDetails({
   );
 }
 
-function FolderDetails({ report, folder, onClose }: { report: Report; folder: Folder; onClose: () => void }) {
+function FolderDetails({
+  report,
+  folder,
+  graph,
+  onClose,
+}: {
+  report: Report;
+  folder: Folder;
+  graph: { open: boolean; toggle: () => void } | null;
+  onClose: () => void;
+}) {
   const { t, n } = useLanguage();
   const metrics = report.architecture?.folders.find((f) => f.path === folder.path);
   return (
@@ -391,6 +495,11 @@ function FolderDetails({ report, folder, onClose }: { report: Report; folder: Fo
           </>
         )}
       </dl>
+      {graph && (
+        <button type="button" className="quiet wide" onClick={graph.toggle}>
+          {t(graph.open ? "closeFolder" : "openFolder")}
+        </button>
+      )}
     </Panel>
   );
 }
