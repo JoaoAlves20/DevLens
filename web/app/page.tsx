@@ -3,7 +3,7 @@
 // Home: analyze, follow the queue, and the saved analyses (D-113).
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Panel, TopBar } from "@/components/ui";
-import { api, ApiError, LostError, reportFile, type AnalysisSummary, type Job } from "@/lib/api";
+import { api, ApiError, DEMO, href, LostError, reportFile, type AnalysisSummary, type Job } from "@/lib/api";
 import { step, useLanguage } from "@/lib/i18n";
 import { tone } from "@/lib/summary";
 
@@ -65,41 +65,53 @@ export default function Home() {
     <div className="page">
       <TopBar />
       <main className="home">
-        <Panel title={t("analyze")}>
-          <form onSubmit={submit}>
-            <div className="row">
-              <input
-                name="source"
-                className="source"
-                required
-                maxLength={4096}
-                autoComplete="off"
-                spellCheck={false}
-                autoFocus
-                placeholder={t("source")}
-                aria-label={t("source")}
-              />
-              <button className="go" disabled={busy}>
-                {t("analyze")}
-              </button>
-            </div>
-            <div className="options">
-              <label>
-                <input type="checkbox" name="offline" />
-                {t("offline")}
-              </label>
-              <label>
-                <input type="checkbox" name="no_cache" />
-                {t("noCache")}
-              </label>
-            </div>
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
-          </form>
-        </Panel>
+        {DEMO ? (
+          <Panel title={t("demo")}>
+            <p className="note">{t("demoText")}</p>
+            <pre className="install">
+              <code>{"pip install devlens-analyzer\ndevlens serve"}</code>
+            </pre>
+            <p className="note">
+              <a href="https://github.com/JoaoAlves20/DevLens">{t("demoSource")}</a>
+            </p>
+          </Panel>
+        ) : (
+          <Panel title={t("analyze")}>
+            <form onSubmit={submit}>
+              <div className="row">
+                <input
+                  name="source"
+                  className="source"
+                  required
+                  maxLength={4096}
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoFocus
+                  placeholder={t("source")}
+                  aria-label={t("source")}
+                />
+                <button className="go" disabled={busy}>
+                  {t("analyze")}
+                </button>
+              </div>
+              <div className="options">
+                <label>
+                  <input type="checkbox" name="offline" />
+                  {t("offline")}
+                </label>
+                <label>
+                  <input type="checkbox" name="no_cache" />
+                  {t("noCache")}
+                </label>
+              </div>
+              {error && (
+                <p className="error" role="alert">
+                  {error}
+                </p>
+              )}
+            </form>
+          </Panel>
+        )}
 
         {shown.length > 0 && (
           <Panel title={t("queue")}>
@@ -140,7 +152,7 @@ export default function Home() {
           </Panel>
         )}
 
-        <Panel title={t("saved")}>
+        <Panel title={t(DEMO ? "demoProjects" : "saved")}>
           {analyses === null ? null : analyses.length === 0 ? (
             <p className="note">{t("none")}</p>
           ) : (
@@ -176,7 +188,7 @@ function Saved({
         {analyses.map((a) => (
           <tr key={a.id}>
             <td>
-              <a className="name" href={`/analysis/?id=${a.id}`}>
+              <a className="name" href={href(`/analysis/?id=${a.id}`)}>
                 {a.name}
               </a>
               <span className="meta">
@@ -204,18 +216,25 @@ function Saved({
             <td>{date(a.analyzed_at)}</td>
             <td className="actions">
               {(["json", "md", "sarif"] as const).map((format) => (
-                <a key={format} className="file" href={reportFile(a.id, format)}>
+                <a
+                  key={format}
+                  className="file"
+                  href={reportFile(a.id, format)}
+                  download={DEMO ? `devlens-${a.name.replace(/[^\w.-]+/g, "-")}.${format}` : undefined}
+                >
                   {format.toUpperCase()}
                 </a>
               ))}
-              <button
-                type="button"
-                className={confirm === a.id ? "quiet sure" : "quiet"}
-                onClick={() => (confirm === a.id ? onDelete(a.id) : setConfirm(a.id))}
-                onBlur={() => setConfirm(null)}
-              >
-                {t(confirm === a.id ? "sure" : "remove")}
-              </button>
+              {!DEMO && (
+                <button
+                  type="button"
+                  className={confirm === a.id ? "quiet sure" : "quiet"}
+                  onClick={() => (confirm === a.id ? onDelete(a.id) : setConfirm(a.id))}
+                  onBlur={() => setConfirm(null)}
+                >
+                  {t(confirm === a.id ? "sure" : "remove")}
+                </button>
+              )}
             </td>
           </tr>
         ))}

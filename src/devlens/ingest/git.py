@@ -169,11 +169,14 @@ def clone(
     *,
     timeout: float,
     cancel: threading.Event | None = None,
+    commit: str | None = None,
     _extra_config: Sequence[str] = (),
 ) -> None:
     """Shallow-clone ``url`` into the new directory ``dest``.
 
-    ``_extra_config`` exists only for the test-suite (to clone a local fixture over ``file://``).
+    ``commit``, a full SHA, is checked out instead of the default branch: the static demo
+    analyzes fixed commits (D-138). ``_extra_config`` exists only for the test-suite (to clone a
+    local fixture over ``file://``).
     """
     with tempfile.TemporaryDirectory(prefix="devlens-hooks-") as hooks:
         args = [
@@ -188,8 +191,20 @@ def clone(
             url,
             str(dest),
         ]
+        limit = _Deadline(timeout, cancel)
         try:
-            result = _run(args, timeout=timeout, cancel=cancel)
+            result = _run(args, timeout=limit.left(), cancel=cancel)
+            if result.returncode == 0 and commit is not None:
+                if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit):
+                    raise CloneError(f"{commit!r} is not the full SHA of a commit.")
+                safe = [*args[: args.index("clone")], "-c", f"safe.directory={dest.as_posix()}"]
+                for step in (
+                    ["fetch", "--quiet", "--depth=1", "--no-tags", "origin", commit],
+                    ["checkout", "--quiet", "--detach", commit],
+                ):
+                    result = _run([*safe, *step], cwd=dest, timeout=limit.left(), cancel=cancel)
+                    if result.returncode != 0:
+                        break
         except subprocess.TimeoutExpired:
             raise CloneTimeoutError(
                 f"Cloning took longer than {timeout:g} s and was stopped. "

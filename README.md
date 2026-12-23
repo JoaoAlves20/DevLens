@@ -21,6 +21,10 @@ published; `--offline` skips them). Nothing from the analyzed repository is ever
 
 ![devlens analyze lobsters/lobsters](docs/images/demo.gif)
 
+**Try it without installing anything:** the [live demo](https://joaoalves20.github.io/DevLens/) is the dashboard of
+`devlens serve` with the reports of flask, express, lobsters, vite and DevLens itself
+([how it is made](docs/demo.md)).
+
 ## What it does today
 
 | Area | What DevLens reports |
@@ -263,12 +267,6 @@ flowchart TB
   n10 -->|6| n9
 ```
 
-## Coming next
-
-| Area | What DevLens will report |
-|---|---|
-| **Demo** | A static demo on GitHub Pages: the dashboard of a few known projects, without installing anything |
-
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/).
@@ -288,7 +286,8 @@ uv run python scripts/pypi_readme.py    # regenerate the PyPI page after editing
 uv run --with pillow python scripts/readme_assets.py   # regenerate the previews above
 ```
 
-The interface of `devlens serve` is in [web/](web/README.md) (Node 24).
+The interface of `devlens serve` is in [web/](web/README.md) (Node 24); the same interface makes
+the [static demo](docs/demo.md).
 
 ## How this project is built
 
@@ -313,7 +312,7 @@ one [milestone](https://github.com/JoaoAlves20/DevLens/milestones) per version.
 | | v0.2.0 ✅ | Import graphs (Python, JS/TS, Ruby/Zeitwerk), functions per file, architecture metrics, blast radius, layer and Rails rules, diagrams |
 | | v0.3.0 ✅ | Duplication, dependencies and vulnerabilities, churn / ownership / hotspots, health score, reports, cache by commit |
 | 2. Local web UI | v0.4.0 ✅ | `devlens serve`, HUD dashboard, interactive graph, treemap, matrix, findings explorer |
-| 3. Launch | v1.0.0 | GitHub Action, static demo |
+| 3. Launch | v1.0.0 | GitHub Action ✅, [static demo](https://joaoalves20.github.io/DevLens/) ✅, hardening |
 
 ## License
 

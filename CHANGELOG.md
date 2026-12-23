@@ -14,6 +14,10 @@ project uses [Semantic Versioning](https://semver.org/).
   base and the head, keeps one comment up to date with the comparison, writes it to the job
   summary, sends the findings to code scanning and, with `fail-on`, fails the check
   (D-127 - D-133). See [action/README.md](action/README.md).
+- The static demo (Day 19), https://joaoalves20.github.io/DevLens/: the dashboard of
+  `devlens serve` with the reports of flask, express, lobsters, vite and DevLens itself, each at a
+  fixed commit, published to GitHub Pages with each release (D-136 - D-139). See
+  [docs/demo.md](docs/demo.md).
 
 ### Changed
 - The build output of Next.js (`.next/`, `_next/`) is generated code, like `dist/` (D-134).

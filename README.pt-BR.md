@@ -21,6 +21,10 @@ mesmo relatório (só as checagens online das dependências acompanham o que é 
 
 ![devlens analyze lobsters/lobsters](docs/images/demo.gif)
 
+**Experimente sem instalar nada:** a [demo online](https://joaoalves20.github.io/DevLens/) é o painel do `devlens serve` com os
+relatórios do flask, express, lobsters, vite e do próprio DevLens
+([como é feita](docs/demo.md), em inglês).
+
 ## O que ele faz hoje
 
 | Área | O que o DevLens reporta |
@@ -265,12 +269,6 @@ flowchart TB
   n10 -->|6| n9
 ```
 
-## O que vem a seguir
-
-| Área | O que o DevLens vai reportar |
-|---|---|
-| **Demo** | Uma demo estática no GitHub Pages: o painel de alguns projetos conhecidos, sem instalar nada |
-
 ## Desenvolvimento
 
 Requer o [uv](https://docs.astral.sh/uv/).
@@ -290,7 +288,8 @@ uv run python scripts/pypi_readme.py    # regenera a página do PyPI após edita
 uv run --with pillow python scripts/readme_assets.py   # regenera as prévias acima
 ```
 
-A interface do `devlens serve` fica em [web/](web/README.md) (Node 24).
+A interface do `devlens serve` fica em [web/](web/README.md) (Node 24); a mesma interface gera a
+[demo estática](docs/demo.md).
 
 ## Como este projeto é construído
 
@@ -315,7 +314,7 @@ O escopo de cada sessão está no [ROADMAP.md](ROADMAP.md), com uma issue por Da
 | | v0.2.0 ✅ | Grafos de imports (Python, JS/TS, Ruby/Zeitwerk), funções por arquivo, métricas de arquitetura, raio de impacto, regras de camadas e de Rails, diagramas |
 | | v0.3.0 ✅ | Duplicação, dependências e vulnerabilidades, churn / autoria / hotspots, nota de saúde, relatórios, cache por commit |
 | 2. Interface web local | v0.4.0 ✅ | `devlens serve`, painel HUD, grafo interativo, treemap, matriz, explorador de achados |
-| 3. Lançamento | v1.0.0 | GitHub Action, demo estática |
+| 3. Lançamento | v1.0.0 | GitHub Action ✅, [demo estática](https://joaoalves20.github.io/DevLens/) ✅, robustez |
 
 ## Licença
 

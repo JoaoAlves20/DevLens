@@ -56,6 +56,29 @@ def test_clone_and_head_info(git_repo: Path, tmp_path: Path) -> None:
 
 
 @requires_git
+def test_clone_a_chosen_commit(git_repo: Path, tmp_path: Path) -> None:
+    first = run_git(git_repo, "rev-parse", "HEAD")
+    (git_repo / "later.txt").write_text("later\n", encoding="utf-8")
+    run_git(git_repo, "add", "later.txt")
+    run_git(git_repo, "commit", "-q", "-m", "later")
+    dest = tmp_path / "clone"
+    extra = ["protocol.file.allow=always"]
+
+    git.clone(git_repo.as_uri(), dest, timeout=60, commit=first, _extra_config=extra)
+
+    assert git.head_info(dest) == (first, None)
+    assert not (dest / "later.txt").exists()
+    with pytest.raises(git.CloneError, match="full SHA"):
+        git.clone(
+            git_repo.as_uri(), tmp_path / "x", timeout=60, commit="--help", _extra_config=extra
+        )
+    with pytest.raises(git.CloneError):
+        git.clone(
+            git_repo.as_uri(), tmp_path / "y", timeout=60, commit="0" * 40, _extra_config=extra
+        )
+
+
+@requires_git
 def test_file_transport_is_blocked(git_repo: Path, tmp_path: Path) -> None:
     with pytest.raises(git.CloneError):
         git.clone(git_repo.as_uri(), tmp_path / "clone", timeout=60)

@@ -1,9 +1,10 @@
 {
   "name": "devlens-web",
   "private": true,
-  "description": "The interface of devlens serve. The build is copied to src/devlens/server/static.",
+  "description": "The interface of devlens serve (the build is copied to src/devlens/server/static) and of the static demo.",
   "scripts": {
     "build": "next build && node scripts/bundle.mjs",
+    "build:demo": "node scripts/build-demo.mjs",
     "types": "node scripts/types.mjs",
     "check": "tsc --noEmit",
     "test": "vitest run"

@@ -82,6 +82,7 @@ def analyze(
     progress: Progress | None = None,
     cancel: threading.Event | None = None,
     cwd: Path | None = None,
+    commit: str | None = None,
 ) -> Report:
     """Analyze a local folder, an ``https://`` URL or a GitHub ``owner/repo``.
 
@@ -93,6 +94,8 @@ def analyze(
     ``history`` is how much of the Git history to read (D-090); ``None`` skips it.
     ``cache`` keeps the reports of remote repositories, to reuse them for the same commit
     (D-104).
+    ``commit``, a full SHA, analyzes that commit of a remote repository instead of the latest
+    one of its default branch (the static demo, D-138).
     ``cancel``, once set by another thread, soon stops the analysis with
     :class:`~devlens.errors.AnalysisCancelledError` (D-110).
     """
@@ -122,6 +125,8 @@ def analyze(
     source = parse_source(text, cwd=cwd)
 
     if isinstance(source, LocalSource):
+        if commit is not None:
+            raise ValueError("A commit can only be chosen for a remote repository.")
         say(f"Reading {source.path}")
         return _analyze_dir(
             source.path, Source(kind="local", location=str(source.path)), request, settings, say
@@ -136,7 +141,7 @@ def analyze(
             (request.values, sorted(request.explicit), option, settings.option_path, history),
         )
 
-    if cache:
+    if cache and commit is None:
         say(f"Looking for the latest commit of {source.url}")
         head = git.remote_head(source.url, cancel=cancel)
         saved = cache.load(key(head[0])) if head else None
@@ -147,7 +152,13 @@ def analyze(
     with _temporary_dir() as workdir:
         checkout = workdir / "repo"
         say(f"Cloning {source.url}")
-        git.clone(source.url, checkout, timeout=request.values.timeout_seconds, cancel=cancel)
+        git.clone(
+            source.url,
+            checkout,
+            timeout=request.values.timeout_seconds,
+            cancel=cancel,
+            commit=commit,
+        )
         report = _analyze_dir(
             checkout,
             Source(kind="remote", location=source.url),

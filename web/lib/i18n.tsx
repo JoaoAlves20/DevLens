@@ -19,6 +19,14 @@ const WORDS = {
     "None yet. Try pallets/flask, or the folder of one of your projects.",
     "Nenhuma ainda. Experimente pallets/flask ou a pasta de um projeto seu.",
   ],
+  // Home of the static demo (D-137)
+  demo: ["Demo", "Demonstração"],
+  demoText: [
+    "DevLens analyzed these open-source projects, each at a fixed commit. Open one to explore its graph, treemap, dependency matrix and findings. To analyze your own repositories and folders, on your computer:",
+    "O DevLens analisou estes projetos de código aberto, cada um num commit fixo. Abra um para explorar o grafo, o treemap, a matriz de dependências e os achados. Para analisar os seus repositórios e pastas, no seu computador:",
+  ],
+  demoProjects: ["Analyzed projects", "Projetos analisados"],
+  demoSource: ["Source code and documentation", "Código e documentação"],
   project: ["Project", "Projeto"],
   score: ["Score", "Nota"],
   findings: ["Findings", "Achados"],
