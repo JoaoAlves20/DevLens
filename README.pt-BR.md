@@ -113,7 +113,9 @@ nós) e `-o arquivo`.
 
 **No navegador:** `devlens serve` abre um painel local para analisar repositórios e pastas e guardar
 os relatórios, mostrando como a nota de cada projeto mudou. O grafo de dependências interativo
-acende o raio de impacto de um arquivo: todos os arquivos que uma mudança nele pode atingir. Só este
+acende o raio de impacto de um arquivo: todos os arquivos que uma mudança nele pode atingir. Um
+treemap mostra onde estão os arquivos grandes e complexos, uma matriz conta os imports entre pastas,
+e todos os achados podem ser filtrados por severidade, área, regra, pasta e texto. Só este
 computador consegue abrir ([detalhes](docs/serve.md), em inglês).
 
 ![O grafo de dependências de pallets/flask no devlens serve, com o raio de impacto de signals.py aceso](docs/images/dashboard.pt-BR.png)
@@ -260,7 +262,6 @@ flowchart TB
 
 | Área | O que o DevLens vai reportar |
 |---|---|
-| **Interface web** | No `devlens serve`, visões no estilo "HUD" escuro, centrado no grafo ([direção visual](docs/design/visual-direction.md)), com grafo interativo, treemap e matriz de dependências |
 | **CI** | Uma GitHub Action que comenta nos pull requests a variação da nota de saúde |
 
 ## Desenvolvimento

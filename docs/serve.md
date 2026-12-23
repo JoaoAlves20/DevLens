@@ -19,6 +19,19 @@ Click a file, or find it with the search box, to light its blast radius: every f
 it, directly or not, so what a change there can reach. Its details show its imports, who changes it
 and its functions by complexity.
 
+The **treemap** shows the code as rectangles: each file of program or markup code is one, as large as
+its lines of code, inside the box of its folder. It is coloured by the complexity of the most complex
+function of the file, and can also be coloured by changes, by the worst finding or by language.
+Click a folder to zoom into it and the trail above to come back; click a file to see its details.
+
+The **matrix** has the folders of the graph in its rows and columns: a cell counts the imports from
+the folder of the row to the folder of the column, darker for more, and the diagonal counts the
+imports inside a folder. A red border marks imports that are part of an import cycle. Click a cell
+to list which file imports which.
+
+The **findings** tab has every finding, filtered by severity, area of the score, rule, folder and
+text. The filters, and the tab, stay in the address of the page, so a link opens the same view.
+
 `devlens analyze` in the terminal is separate: its reports do not appear in the page.
 
 ## Where the analyses are

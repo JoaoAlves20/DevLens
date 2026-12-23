@@ -114,8 +114,10 @@ nodes) and `-o file`.
 
 **In the browser:** `devlens serve` opens a local dashboard to analyze repositories and folders and
 keep their reports, showing how the score of each project changed. Its interactive dependency graph
-lights the blast radius of a file: every file a change there can reach. Only this computer can open
-it ([details](https://github.com/JoaoAlves20/DevLens/blob/main/docs/serve.md)).
+lights the blast radius of a file: every file a change there can reach. A treemap shows where the
+large and complex files are, a matrix counts the imports between folders, and every finding can be
+filtered by severity, area, rule, folder and text. Only this computer can open it
+([details](https://github.com/JoaoAlves20/DevLens/blob/main/docs/serve.md)).
 
 ![The dependency graph of pallets/flask in devlens serve, with the blast radius of signals.py lit](https://raw.githubusercontent.com/JoaoAlves20/DevLens/main/docs/images/dashboard.png)
 
@@ -260,7 +262,6 @@ flowchart TB
 
 | Area | What DevLens will report |
 |---|---|
-| **Web UI** | In `devlens serve`, views in a dark, graph-centric "HUD" style ([visual direction](https://github.com/JoaoAlves20/DevLens/blob/main/docs/design/visual-direction.md)) with an interactive graph, treemap and dependency matrix |
 | **CI** | A GitHub Action that comments on pull requests with the change in health score |
 
 ## Development
@@ -430,7 +431,9 @@ nós) e `-o arquivo`.
 
 **No navegador:** `devlens serve` abre um painel local para analisar repositórios e pastas e guardar
 os relatórios, mostrando como a nota de cada projeto mudou. O grafo de dependências interativo
-acende o raio de impacto de um arquivo: todos os arquivos que uma mudança nele pode atingir. Só este
+acende o raio de impacto de um arquivo: todos os arquivos que uma mudança nele pode atingir. Um
+treemap mostra onde estão os arquivos grandes e complexos, uma matriz conta os imports entre pastas,
+e todos os achados podem ser filtrados por severidade, área, regra, pasta e texto. Só este
 computador consegue abrir ([detalhes](https://github.com/JoaoAlves20/DevLens/blob/main/docs/serve.md), em inglês).
 
 ![O grafo de dependências de pallets/flask no devlens serve, com o raio de impacto de signals.py aceso](https://raw.githubusercontent.com/JoaoAlves20/DevLens/main/docs/images/dashboard.pt-BR.png)
@@ -577,7 +580,6 @@ flowchart TB
 
 | Área | O que o DevLens vai reportar |
 |---|---|
-| **Interface web** | No `devlens serve`, visões no estilo "HUD" escuro, centrado no grafo ([direção visual](https://github.com/JoaoAlves20/DevLens/blob/main/docs/design/visual-direction.md)), com grafo interativo, treemap e matriz de dependências |
 | **CI** | Uma GitHub Action que comenta nos pull requests a variação da nota de saúde |
 
 ## Desenvolvimento

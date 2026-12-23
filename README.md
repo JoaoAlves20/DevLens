@@ -112,8 +112,10 @@ nodes) and `-o file`.
 
 **In the browser:** `devlens serve` opens a local dashboard to analyze repositories and folders and
 keep their reports, showing how the score of each project changed. Its interactive dependency graph
-lights the blast radius of a file: every file a change there can reach. Only this computer can open
-it ([details](docs/serve.md)).
+lights the blast radius of a file: every file a change there can reach. A treemap shows where the
+large and complex files are, a matrix counts the imports between folders, and every finding can be
+filtered by severity, area, rule, folder and text. Only this computer can open it
+([details](docs/serve.md)).
 
 ![The dependency graph of pallets/flask in devlens serve, with the blast radius of signals.py lit](docs/images/dashboard.png)
 
@@ -258,7 +260,6 @@ flowchart TB
 
 | Area | What DevLens will report |
 |---|---|
-| **Web UI** | In `devlens serve`, views in a dark, graph-centric "HUD" style ([visual direction](docs/design/visual-direction.md)) with an interactive graph, treemap and dependency matrix |
 | **CI** | A GitHub Action that comments on pull requests with the change in health score |
 
 ## Development

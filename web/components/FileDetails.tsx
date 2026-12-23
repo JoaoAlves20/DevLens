@@ -45,6 +45,8 @@ export function FileDetails({
   const limits = { medium: given?.medium ?? 20, high: given?.high ?? 40 };
   const here = bySeverity(findings.map((f) => f.finding)).map((sorted) => findings[sorted.index] as Indexed);
   const url = fileUrl(report.source, { path });
+  // Files of the treemap without imports of their own (HTML, CSS) are not in the graph.
+  const inGraph = model.groups.has(path);
 
   const files = (list: string[]) => (
     <ul className="places">
@@ -98,28 +100,32 @@ export function FileDetails({
         </dl>
       </Panel>
 
-      <Panel title={t("blastRadius")} collapsible>
-        <p className="help">{t("blastHelp")}</p>
-        {affected.length === 0 ? (
-          <p className="note">{t("noneAffected")}</p>
-        ) : (
-          <>
-            <div className="impact">
-              <b>{n(affected.length)}</b>
-              <Meter value={Math.max(share * 100, 1.5)} tone={share >= 0.25 ? "poor" : share >= 0.1 ? "fair" : "good"} />
-              <span className="meta">{t("ofFiles", { share: n(share, { style: "percent", maximumFractionDigits: 1 }) })}</span>
-            </div>
-            {files(affected.map(([file]) => file))}
-          </>
-        )}
-      </Panel>
+      {inGraph && (
+        <Panel title={t("blastRadius")} collapsible>
+          <p className="help">{t("blastHelp")}</p>
+          {affected.length === 0 ? (
+            <p className="note">{t("noneAffected")}</p>
+          ) : (
+            <>
+              <div className="impact">
+                <b>{n(affected.length)}</b>
+                <Meter value={Math.max(share * 100, 1.5)} tone={share >= 0.25 ? "poor" : share >= 0.1 ? "fair" : "good"} />
+                <span className="meta">{t("ofFiles", { share: n(share, { style: "percent", maximumFractionDigits: 1 }) })}</span>
+              </div>
+              {files(affected.map(([file]) => file))}
+            </>
+          )}
+        </Panel>
+      )}
 
-      <Panel title={t("connections")} collapsible>
-        <h4>{t("importedByList", { n: n(importers.length) })}</h4>
-        {files([...importers].sort())}
-        <h4>{t("importsList", { n: n(imports.length) })}</h4>
-        {files([...imports].sort())}
-      </Panel>
+      {inGraph && (
+        <Panel title={t("connections")} collapsible>
+          <h4>{t("importedByList", { n: n(importers.length) })}</h4>
+          {files([...importers].sort())}
+          <h4>{t("importsList", { n: n(imports.length) })}</h4>
+          {files([...imports].sort())}
+        </Panel>
+      )}
 
       {report.history && report.history.status !== "failed" && (
         <Panel title={t("ownership")} collapsible>
