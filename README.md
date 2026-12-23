@@ -305,7 +305,7 @@ one [milestone](https://github.com/JoaoAlves20/DevLens/milestones) per version.
 | 1. Engine and CLI | v0.1.0 ✅ | Safe ingestion, report contract, structure and technology detection |
 | | v0.2.0 ✅ | Import graphs (Python, JS/TS, Ruby/Zeitwerk), functions per file, architecture metrics, blast radius, layer and Rails rules, diagrams |
 | | v0.3.0 ✅ | Duplication, dependencies and vulnerabilities, churn / ownership / hotspots, health score, reports, cache by commit |
-| 2. Local web UI | v0.4.0 | `devlens serve`, HUD dashboard, interactive graph, treemap, matrix, findings explorer |
+| 2. Local web UI | v0.4.0 ✅ | `devlens serve`, HUD dashboard, interactive graph, treemap, matrix, findings explorer |
 | 3. Launch | v1.0.0 | GitHub Action, static demo |
 
 ## License

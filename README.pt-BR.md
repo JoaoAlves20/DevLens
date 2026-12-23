@@ -307,7 +307,7 @@ O escopo de cada sessão está no [ROADMAP.md](ROADMAP.md), com uma issue por Da
 | 1. Motor e CLI | v0.1.0 ✅ | Ingestão segura, contrato do relatório, estrutura e detecção de tecnologias |
 | | v0.2.0 ✅ | Grafos de imports (Python, JS/TS, Ruby/Zeitwerk), funções por arquivo, métricas de arquitetura, raio de impacto, regras de camadas e de Rails, diagramas |
 | | v0.3.0 ✅ | Duplicação, dependências e vulnerabilidades, churn / autoria / hotspots, nota de saúde, relatórios, cache por commit |
-| 2. Interface web local | v0.4.0 | `devlens serve`, painel HUD, grafo interativo, treemap, matriz, explorador de achados |
+| 2. Interface web local | v0.4.0 ✅ | `devlens serve`, painel HUD, grafo interativo, treemap, matriz, explorador de achados |
 | 3. Lançamento | v1.0.0 | GitHub Action, demo estática |
 
 ## Licença
