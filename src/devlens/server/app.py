@@ -218,8 +218,8 @@ def create_app(store: Store, runner: JobRunner, *, port: int) -> FastAPI:
         raise HTTPException(404, "Not found.")
 
     @app.get("/{path:path}", include_in_schema=False)
-    def interface(path: str) -> Response:
-        return pages.answer(path)
+    def interface(path: str, request: Request) -> Response:
+        return pages.answer(path, request.url.query)
 
     def _find(analysis_id: int) -> Report:
         found = store.report(analysis_id)
@@ -275,12 +275,13 @@ class _Pages:
         self._folder = folder.resolve()
         self._policies: dict[FilePath, str] = {}
 
-    def answer(self, path: str) -> Response:
+    def answer(self, path: str, query: str = "") -> Response:
+        """``query`` is kept when a folder is asked without its slash (``/analysis?id=3``)."""
         if path == "" or path.endswith("/"):
             path += "index.html"
         found = self._file(path)
         if found is None and self._file(f"{path}/index.html"):
-            return RedirectResponse(f"/{path}/", status_code=308)
+            return RedirectResponse(f"/{path}/" + (f"?{query}" if query else ""), status_code=308)
         if found is None:
             return HTMLResponse(
                 _NOT_FOUND, status_code=404, headers={"Content-Security-Policy": _NOT_FOUND_POLICY}

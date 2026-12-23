@@ -3,7 +3,12 @@ from __future__ import annotations
 import pytest
 
 from devlens.report import FileOrigin
-from devlens.structure.origin import has_generated_marker, origin_from_path
+from devlens.structure.origin import (
+    has_generated_marker,
+    in_next_export,
+    next_exports,
+    origin_from_path,
+)
 
 
 @pytest.mark.parametrize(
@@ -51,3 +56,21 @@ def test_marker_after_the_first_lines_is_ignored() -> None:
 
     assert not has_generated_marker(text)
     assert not has_generated_marker("print('hello')\n")
+
+
+def test_a_folder_holding_next_is_an_export() -> None:
+    paths = [
+        "src/pkg/static/index.html",
+        "src/pkg/static/_next/static/chunks/0a1b.js",
+        "out/_next/x.js",
+        "web/.next/server/page.js",
+        "web/app/page.tsx",
+    ]
+    exports = next_exports(paths)
+
+    assert exports == {"src/pkg/static", "out"}
+    assert in_next_export("src/pkg/static/index.html", exports)
+    assert in_next_export("src/pkg/static/analysis/__next.analysis.__PAGE__.txt", exports)
+    assert not in_next_export("src/pkg/app.py", exports)
+    assert not in_next_export("web/app/page.tsx", exports)  # .next is a build folder, not an export
+    assert in_next_export("index.html", next_exports(["_next/x.js"]))

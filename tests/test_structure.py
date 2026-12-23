@@ -54,6 +54,18 @@ def test_files_carry_language_origin_and_lines(tmp_path: Path) -> None:
     assert files["logo.png"].lines is None
 
 
+def test_a_next_export_is_generated(tmp_path: Path) -> None:
+    root = make_project(tmp_path / "p")
+    write(root, "site/index.html", "<html>\n<body>\n</body>\n</html>\n")
+    write(root, "site/docs/__next.docs.__PAGE__.txt", "1:x\n")
+    write(root, "site/_next/static/chunks/a.js", "var a=1;\n")
+    files = {f.path: f for f in analyze(str(root)).files}
+
+    assert files["site/index.html"].origin is FileOrigin.GENERATED
+    assert files["site/docs/__next.docs.__PAGE__.txt"].origin is FileOrigin.GENERATED
+    assert files["web/index.js"].origin is FileOrigin.AUTHORED
+
+
 def test_directories_aggregate_everything_below(tmp_path: Path) -> None:
     report = analyze(str(make_project(tmp_path / "p")))
     assert report.structure is not None
