@@ -1,13 +1,18 @@
 "use client";
 
-// The dashboard of one analysis: sidebar, canvas and inspector (D-028, D-113, D-114, D-118).
+// The dashboard of one analysis: sidebar, canvas and inspector (D-028, D-113, D-114, D-118), with
+// the graph, the treemap, the matrix, the findings and the overview in tabs (D-122 - D-125).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileDetails } from "@/components/FileDetails";
+import { Findings } from "@/components/Findings";
 import type { ColourBy } from "@/components/Graph";
 import { GraphView } from "@/components/GraphView";
+import { Matrix } from "@/components/Matrix";
+import { Treemap } from "@/components/Treemap";
 import { Badge, LanguageBar, Meter, Panel, Ring, Scanning, TopBar, Tree } from "@/components/ui";
 import { api, ApiError, LostError, reportFile, type Portuguese, type Rules } from "@/lib/api";
 import { model as graphModel } from "@/lib/graph";
+import { covers } from "@/lib/matrix";
 import { useLanguage, type Word } from "@/lib/i18n";
 import type { Finding, Report } from "@/lib/report.gen";
 import {
@@ -22,6 +27,7 @@ import {
   webUrl,
   type Folder,
 } from "@/lib/summary";
+import { leaves, rootFor, type Paint } from "@/lib/treemap";
 
 /** Findings listed in the overview; all of them are in the reports. */
 const TOP = 12;
@@ -29,6 +35,9 @@ const TOP = 12;
 /** Problems shown in the language of the moment, not of when they happened. */
 const MISSING = "missing";
 const LOST = "lost";
+
+const VIEWS = ["graph", "treemap", "matrix", "findings", "overview"] as const;
+type View = (typeof VIEWS)[number];
 
 type Selection =
   | { kind: "project" }
@@ -148,7 +157,34 @@ function Dashboard({
   const rule = (ruleId: string) => rules[ruleId] ?? english[ruleId] ?? { title: ruleId, help: "" };
   const graph = useMemo(() => graphModel(report), [report]);
   const hasGraph = graph.groups.size > 0;
-  const [tab, setTab] = useState<"graph" | "overview">(hasGraph ? "graph" : "overview");
+  const files = useMemo(() => leaves(report), [report]);
+  const hasMatrix = new Set(graph.groups.values()).size > 1;
+  const available = (view: View) =>
+    view === "graph" ? hasGraph : view === "treemap" ? files.length > 0 : view === "matrix" ? hasMatrix : true;
+  const [tab, setTabState] = useState<View>(hasGraph ? "graph" : "overview");
+  // The tab is kept in the address, with the filters of the findings, so a link opens the same view.
+  useEffect(() => {
+    const asked = new URLSearchParams(location.search).get("view") as View | null;
+    if (asked && VIEWS.includes(asked) && available(asked)) setTabState(asked);
+    // Only when the page opens.
+  }, []);
+  const setTab = (view: View) => {
+    setTabState(view);
+    const params = new URLSearchParams(location.search);
+    params.set("view", view);
+    history.replaceState(null, "", `${location.pathname}?${params}`);
+  };
+  const [paint, setPaint] = useState<Paint>(() => (files.some((f) => f.complexity > 0) ? "complexity" : "language"));
+  const [mapRoot, setMapRoot] = useState(".");
+  // The treemap follows the explorer, and shows the folder of a file chosen elsewhere.
+  useEffect(() => {
+    if (selection.kind === "folder") setMapRoot(rootFor(files, selection.path));
+    if (selection.kind === "file") {
+      setMapRoot((root) =>
+        root === "." || selection.path.startsWith(`${root}/`) ? root : rootFor(files, selection.path),
+      );
+    }
+  }, [selection, files]);
   const [colourBy, setColourBy] = useState<ColourBy>("folder");
   const [open, setOpen] = useState<Set<string>>(new Set());
   const groupNames = useMemo(() => new Set(graph.groups.values()), [graph]);
@@ -160,10 +196,7 @@ function Dashboard({
   };
   // The closed folders of the graph a folder of the explorer stands for: itself, the ones inside
   // it, or the one it is inside.
-  const groupsOf = (folder: string): string[] =>
-    [...groupNames].filter(
-      (g) => folder === "." || g === folder || g.startsWith(`${folder}/`) || (g !== "." && folder.startsWith(`${g}/`)),
-    );
+  const groupsOf = (folder: string): string[] => [...groupNames].filter((g) => covers(folder, g));
   const toggleAll = (groups: string[]) => {
     const next = new Set(open);
     const close = groups.every((g) => next.has(g));
@@ -235,16 +268,45 @@ function Dashboard({
 
         <main className="canvas">
           <div className="tabs" role="tablist">
-            {hasGraph && (
-              <button type="button" role="tab" aria-selected={tab === "graph"} onClick={() => setTab("graph")}>
-                {t("graph")}
+            {VIEWS.filter(available).map((view) => (
+              <button key={view} type="button" role="tab" aria-selected={tab === view} onClick={() => setTab(view)}>
+                {t(view)}
+                {view === "findings" && <span className="pill">{n(findings.length)}</span>}
               </button>
-            )}
-            <button type="button" role="tab" aria-selected={tab === "overview"} onClick={() => setTab("overview")}>
-              {t("overview")}
-            </button>
+            ))}
           </div>
-          {tab === "graph" && hasGraph ? (
+          {tab === "treemap" && files.length > 0 ? (
+            <Treemap
+              report={report}
+              files={files}
+              root={mapRoot}
+              paint={paint}
+              onPaint={setPaint}
+              selected={selection.kind === "file" ? selection.path : null}
+              onFile={(path) => onSelect(path ? { kind: "file", path } : { kind: "project" })}
+              onFolder={(path) => {
+                setMapRoot(path);
+                onSelect(path === "." ? { kind: "project" } : { kind: "folder", path });
+              }}
+            />
+          ) : tab === "matrix" && hasMatrix ? (
+            <Matrix
+              report={report}
+              model={graph}
+              folder={selection.kind === "folder" ? selection.path : null}
+              onFile={(path) => onSelect({ kind: "file", path })}
+              onFolder={(path) => onSelect({ kind: "folder", path })}
+            />
+          ) : tab === "findings" ? (
+            <Findings
+              findings={findings}
+              title={(ruleId) => rule(ruleId).title}
+              english={(ruleId) => english[ruleId]?.title ?? ruleId}
+              message={message}
+              selected={selection.kind === "finding" ? selection.index : null}
+              onFinding={(index) => onSelect({ kind: "finding", index })}
+            />
+          ) : tab === "graph" && hasGraph ? (
             <GraphView
               report={report}
               model={graph}
@@ -272,7 +334,9 @@ function Dashboard({
             title={t("mostSevere")}
             aside={
               findings.length > TOP ? (
-                <span className="meta">{t("ofTotal", { shown: TOP, total: n(findings.length) })}</span>
+                <button type="button" className="link" onClick={() => setTab("findings")}>
+                  {t("ofTotal", { shown: TOP, total: n(findings.length) })} · {t("seeAll")}
+                </button>
               ) : null
             }
           >
@@ -312,7 +376,7 @@ function Dashboard({
               rule={rule(all[selection.index]?.rule_id ?? "")}
               onClose={() => onSelect({ kind: "project" })}
             />
-          ) : selection.kind === "file" && graph.groups.has(selection.path) ? (
+          ) : selection.kind === "file" && report.files.some((f) => f.path === selection.path) ? (
             <FileDetails
               report={report}
               model={graph}

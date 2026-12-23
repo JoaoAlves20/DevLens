@@ -18,6 +18,11 @@ project uses [Semantic Versioning](https://semver.org/).
   files each folder starts closed and opens with a click. Clicking a file lights its blast radius,
   every file that depends on it, and the inspector shows its imports, who changes it and its
   functions by complexity (D-118 - D-121).
+- Three more tabs in the dashboard (Day 17): a treemap of the code, sized by lines and coloured by
+  complexity, changes, findings or language, that zooms into a folder with a click; a matrix of the
+  imports between the folders of the graph, with the imports of a cycle in red; and an explorer of
+  every finding, filtered by severity, area, rule, folder and text, with the filters kept in the
+  address of the page (D-122 - D-125).
 - The HTML report is in English and Brazilian Portuguese: it opens in the language of the browser,
   and a button changes it (D-107, D-108). The other formats stay in English.
 
