@@ -6,6 +6,18 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `devlens compare base.json head.json` (Day 18): the change in the health score and in each area,
+  the findings the head adds and those it resolves, in the terminal, as Markdown (`-o`) or as JSON
+  (`-f json`); `--fail-on SEVERITY` exits with 1 when a new finding is that severe (D-128, D-129).
+- The GitHub Action (Day 18), `uses: JoaoAlves20/DevLens@<tag>`: on a pull request it analyzes the
+  base and the head, keeps one comment up to date with the comparison, writes it to the job
+  summary, sends the findings to code scanning and, with `fail-on`, fails the check
+  (D-127 - D-133). See [action/README.md](action/README.md).
+
+### Changed
+- The build output of Next.js (`.next/`, `_next/`) is generated code, like `dist/` (D-134).
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

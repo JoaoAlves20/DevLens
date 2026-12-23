@@ -22,6 +22,7 @@ from rich.tree import Tree
 from devlens import __version__
 from devlens.analyze import DEFAULT_HISTORY, DEFAULT_LIMITS, MB, HistoryPeriod, analyze
 from devlens.cache import ReportCache
+from devlens.compare import Comparison, at_least, compare, to_json
 from devlens.config import parse_size as _parse_size
 from devlens.diagram import DiagramFormat, render
 from devlens.errors import DevLensError
@@ -49,6 +50,8 @@ from devlens.report import (
     TechnologyCategory,
 )
 from devlens.reports import render_html, render_markdown, render_sarif
+from devlens.reports.common import AREA_LABELS
+from devlens.reports.markdown import render_comparison
 from devlens.server import DEFAULT_PORT
 
 app = typer.Typer(
@@ -909,6 +912,109 @@ def _human(size: int) -> str:
             return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
         value /= 1024
     return f"{value:.1f} GB"
+
+
+class CompareFormat(StrEnum):
+    TEXT = "text"
+    MARKDOWN = "markdown"
+    JSON = "json"
+
+
+@app.command("compare")
+def compare_command(
+    base: Annotated[
+        Path,
+        typer.Argument(
+            help="The JSON report of the base: the commit the change starts from.",
+            exists=True,
+            dir_okay=False,
+        ),
+    ],
+    head: Annotated[
+        Path,
+        typer.Argument(help="The JSON report with the change.", exists=True, dir_okay=False),
+    ],
+    output_format: Annotated[
+        CompareFormat,
+        typer.Option(
+            "--format",
+            "-f",
+            help=(
+                "text: a summary in the terminal. markdown: for a pull request comment. "
+                "json: for scripts."
+            ),
+            case_sensitive=False,
+        ),
+    ] = CompareFormat.TEXT,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write the Markdown to this file.", dir_okay=False),
+    ] = None,
+    fail_on: Annotated[
+        Severity | None,
+        typer.Option(
+            "--fail-on",
+            help="Exit with 1 when the change adds a finding this severe or more.",
+            case_sensitive=False,
+        ),
+    ] = None,
+) -> None:
+    """Compare two reports: the change in the health score, new and resolved findings."""
+    comparison = compare(_load_report(base), _load_report(head))
+    if output:
+        output.write_text(render_comparison(comparison), encoding="utf-8", newline="\n")
+        err_console.print(f"Comparison written to [bold]{escape(str(output))}[/bold]")
+    elif output_format is CompareFormat.MARKDOWN:
+        typer.echo(render_comparison(comparison).encode("utf-8"), nl=False)
+    elif output_format is CompareFormat.JSON:
+        typer.echo(to_json(comparison).encode("utf-8"), nl=False)
+    else:
+        _print_comparison(comparison)
+    if fail_on is not None:
+        failing = at_least(comparison.new, fail_on)
+        if failing:
+            err_console.print(
+                f"[bold red]{_plural(len(failing), 'new finding')} {fail_on.value} or more "
+                "severe.[/bold red]"
+            )
+            raise typer.Exit(1)
+
+
+def _print_comparison(comparison: Comparison) -> None:
+    before, after, change = comparison.before, comparison.after, comparison.change
+    if after is None:
+        console.print("[bold]Health score[/bold]  not available")
+    elif before is None:
+        console.print(f"[bold]Health score[/bold]  {after}  [dim](the base has none)[/dim]")
+    elif change is None:
+        console.print(
+            f"[bold]Health score[/bold]  {before} → {after}  "
+            "[dim](not compared: the two measured different areas)[/dim]"
+        )
+    else:
+        style = "green" if change > 0 else "red" if change < 0 else "dim"
+        console.print(
+            f"[bold]Health score[/bold]  {before} → {after}  [{style}]({change:+d})[/{style}]"
+        )
+    for area in comparison.areas:
+        if area.change:
+            style = "green" if area.change > 0 else "red"
+            console.print(
+                f"  {AREA_LABELS[area.id]:<14} {area.before} → {area.after}  "
+                f"[{style}]({area.change:+d})[/{style}]"
+            )
+    console.print()
+    console.print(f"[bold]New findings[/bold] ({len(comparison.new)})")
+    for finding in comparison.new[:10]:
+        style = _SEVERITY_STYLES[finding.severity]
+        where = f"  [dim]{escape(finding.location.path)}[/dim]" if finding.location else ""
+        console.print(
+            f"  [{style}]{finding.severity.value:<8}[/{style}] {finding.rule_id}  "
+            f"{escape(finding.message)}{where}"
+        )
+    if len(comparison.new) > 10:
+        console.print(f"  [dim]... {len(comparison.new) - 10} more[/dim]")
+    console.print(f"[bold]Resolved[/bold] {len(comparison.resolved)}")
 
 
 @app.command("serve")

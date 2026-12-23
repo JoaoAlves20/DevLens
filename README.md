@@ -90,6 +90,7 @@ devlens analyze owner/repo --history 90         # only the last 90 days of Git h
 devlens analyze ./my-project -c rules.toml      # your own configuration instead of the repo's
 devlens diagram owner/repo                      # the architecture as a Mermaid diagram
 devlens diagram report.json -f dot -o arch.dot  # Graphviz, from a saved report
+devlens compare base.json head.json             # what changed between two saved reports
 devlens info                                    # what this version analyzes
 ```
 
@@ -118,6 +119,12 @@ filtered by severity, area, rule, folder and text. Only this computer can open i
 ([details](docs/serve.md)).
 
 ![The dependency graph of pallets/flask in devlens serve, with the blast radius of signals.py lit](docs/images/dashboard.png)
+
+**In pull requests:** the GitHub Action analyzes the base and the pull request and keeps one
+comment up to date with the change in health score, the findings the pull request adds and those
+it resolves. It sends the findings to code scanning, and with `fail-on: high` it fails the check
+when the pull request adds a high or critical finding ([details](action/README.md)). Outside
+GitHub, `devlens compare base.json head.json` does the same comparison.
 
 **The same commit is analyzed once.** The report of a remote repository is kept in your cache
 folder (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` or `~/.cache/devlens`; change it
@@ -260,7 +267,7 @@ flowchart TB
 
 | Area | What DevLens will report |
 |---|---|
-| **CI** | A GitHub Action that comments on pull requests with the change in health score |
+| **Demo** | A static demo on GitHub Pages: the dashboard of a few known projects, without installing anything |
 
 ## Development
 
