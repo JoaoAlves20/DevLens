@@ -12,6 +12,7 @@ npm run types    # TypeScript types of the report, from schema/report.schema.jso
 npm run check    # type check
 npm test         # unit tests (Vitest)
 npm run build    # build and copy to src/devlens/server/static: commit the result
+npm run build:demo   # the static demo in out/, which reads files instead of the API (docs/demo.md)
 ```
 
 To see a change, build it and run `uv run devlens serve`: the server only answers its own pages

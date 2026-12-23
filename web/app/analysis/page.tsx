@@ -10,7 +10,7 @@ import { GraphView } from "@/components/GraphView";
 import { Matrix } from "@/components/Matrix";
 import { Treemap } from "@/components/Treemap";
 import { Badge, LanguageBar, Meter, Panel, Ring, Scanning, TopBar, Tree } from "@/components/ui";
-import { api, ApiError, LostError, reportFile, type Portuguese, type Rules } from "@/lib/api";
+import { api, ApiError, DEMO, href, LostError, reportFile, type Portuguese, type Rules } from "@/lib/api";
 import { model as graphModel } from "@/lib/graph";
 import { covers } from "@/lib/matrix";
 import { useLanguage, type Word } from "@/lib/i18n";
@@ -96,6 +96,11 @@ export default function Analysis() {
   );
 }
 
+/** The name of a downloaded report, as devlens serve gives it. */
+function fileName(name: string) {
+  return `devlens-${name.replace(/[^\w.-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "") || "report"}`;
+}
+
 function Loading() {
   const { t } = useLanguage();
   return (
@@ -111,7 +116,7 @@ function Problem({ problem }: { problem: string }) {
   return (
     <div className="page">
       <TopBar>
-        <a className="back" href="/">
+        <a className="back" href={href("/")}>
           ← {t("back")}
         </a>
       </TopBar>
@@ -218,7 +223,7 @@ function Dashboard({
   return (
     <div className="page dashboard">
       <TopBar>
-        <a className="back" href="/">← {t("back")}</a>
+        <a className="back" href={href("/")}>← {t("back")}</a>
         <h1>{url ? <a href={url}>{name}</a> : name}</h1>
         <span className="meta">
           {report.source.commit?.slice(0, 7)}
@@ -230,7 +235,7 @@ function Dashboard({
             HTML
           </a>
           {(["json", "md", "sarif"] as const).map((format) => (
-            <a key={format} href={reportFile(id, format)}>
+            <a key={format} href={reportFile(id, format)} download={DEMO ? `${fileName(name)}.${format}` : undefined}>
               {format.toUpperCase()}
             </a>
           ))}

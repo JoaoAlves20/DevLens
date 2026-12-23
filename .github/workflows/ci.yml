@@ -66,6 +66,11 @@ jobs:
               | grep -o '.\{0,80\}\[-[^]]*-\]{+[^}]*+}.\{0,40\}' | head -40
             exit 1
           }
+      # D-137: the static demo is the same interface, built to read files under /DevLens.
+      - name: The demo builds
+        env:
+          DEVLENS_BASE_PATH: /DevLens
+        run: npm run build:demo
 
   test:
     name: Tests (${{ matrix.os }}, Python ${{ matrix.python-version }})

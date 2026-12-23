@@ -1,5 +1,15 @@
-// The API of devlens serve (src/devlens/server/app.py, docs/serve.md).
+// The API of devlens serve (src/devlens/server/app.py, docs/serve.md), or, in the static demo,
+// the files that hold the same answers (src/devlens/server/demo.py, D-137).
 import type { Report } from "./report.gen";
+
+/** Built with DEVLENS_DEMO=1: the static demo on GitHub Pages (D-137). */
+export const DEMO = process.env.NEXT_PUBLIC_DEVLENS_DEMO === "1";
+
+/** Where the site is published: "/DevLens" on GitHub Pages, "" for devlens serve. */
+export const BASE = process.env.NEXT_PUBLIC_DEVLENS_BASE_PATH ?? "";
+
+/** An address of the interface, inside the folder where it is published. */
+export const href = (path: string) => BASE + path;
 
 export type Grade = "A" | "B" | "C" | "D" | "E";
 
@@ -71,7 +81,32 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   throw new ApiError(text);
 }
 
-export const api = {
+const data = (path: string) => href(`/data/${path}`);
+
+/** The demo only shows what was analyzed: nothing starts, stops or is deleted. */
+function notInDemo(): never {
+  throw new ApiError("Not in the demo.");
+}
+
+const demoApi = {
+  jobs: async (): Promise<Job[]> => [],
+  start: (_source: string, _offline: boolean, _noCache: boolean): Promise<Job> => notInDemo(),
+  cancel: (_id: number): Promise<Job> => notInDemo(),
+  analyses: () => call<AnalysisSummary[]>(data("analyses.json")),
+  report: async (id: number) => {
+    try {
+      return await call<Report>(data(`${id}/analysis.json`));
+    } catch (error) {
+      // GitHub Pages answers 404 with a page that is not JSON.
+      throw error instanceof LostError ? error : new ApiError("There is no such analysis.");
+    }
+  },
+  portuguese: (id: number) => call<Portuguese>(data(`${id}/portuguese.json`)),
+  remove: (_id: number): Promise<void> => notInDemo(),
+  rules: () => call<Rules>(data("rules.json")),
+};
+
+const serveApi = {
   jobs: () => call<Job[]>("/api/jobs"),
   start: (source: string, offline: boolean, noCache: boolean) =>
     call<Job>("/api/jobs", {
@@ -87,5 +122,7 @@ export const api = {
   rules: () => call<Rules>("/api/rules"),
 };
 
+export const api: typeof serveApi = DEMO ? demoApi : serveApi;
+
 export const reportFile = (id: number, format: "html" | "json" | "md" | "sarif") =>
-  `/api/analyses/${id}/report.${format}`;
+  DEMO ? data(`${id}/report.${format}`) : `/api/analyses/${id}/report.${format}`;

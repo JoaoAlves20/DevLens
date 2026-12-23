@@ -325,3 +325,6 @@ dd { margin: 0; text-align: right; font-family: var(--mono); overflow-wrap: anyw
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* The home of the static demo (D-137). */
+.install { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; font-family: var(--font-mono), monospace; font-size: 13px; overflow-x: auto; }

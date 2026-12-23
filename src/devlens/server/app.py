@@ -72,7 +72,7 @@ class ReportFormat(StrEnum):
     SARIF = "sarif"
 
 
-_RENDERERS: dict[ReportFormat, tuple[Callable[[Report], str], str]] = {
+RENDERERS: dict[ReportFormat, tuple[Callable[[Report], str], str]] = {
     ReportFormat.HTML: (render_html, "text/html"),
     ReportFormat.JSON: (lambda report: report.model_dump_json(indent=2) + "\n", "application/json"),
     ReportFormat.MARKDOWN: (render_markdown, "text/markdown"),
@@ -103,6 +103,23 @@ class Portuguese(BaseModel):
 
     findings: list[str | None]
     areas: dict[str, str | None]
+
+
+def portuguese_of(report: Report) -> Portuguese:
+    return Portuguese(
+        findings=[portuguese.message(f.rule_id, f.message) for f in report.findings],
+        areas={a.id: portuguese.detail(a.detail) for a in report.health.areas}
+        if report.health
+        else {},
+    )
+
+
+def rule_texts() -> Rules:
+    def texts(known: dict[str, Rule]) -> dict[str, RuleText]:
+        return {key: RuleText(title=r.title, help=r.help) for key, r in known.items()}
+
+    translated = {key: portuguese.RULES.get(key) or rule(key) for key in RULES}
+    return Rules(en=texts(RULES), pt=texts(translated))
 
 
 def create_app(store: Store, runner: JobRunner, *, port: int) -> FastAPI:
@@ -157,27 +174,17 @@ def create_app(store: Store, runner: JobRunner, *, port: int) -> FastAPI:
 
     @app.get("/api/analyses/{analysis_id}/portuguese")
     def translation(analysis_id: _Id) -> Portuguese:
-        found = _find(analysis_id)
-        return Portuguese(
-            findings=[portuguese.message(f.rule_id, f.message) for f in found.findings],
-            areas={a.id: portuguese.detail(a.detail) for a in found.health.areas}
-            if found.health
-            else {},
-        )
+        return portuguese_of(_find(analysis_id))
 
     @app.get("/api/rules")
     def rules() -> Rules:
-        def texts(known: dict[str, Rule]) -> dict[str, RuleText]:
-            return {key: RuleText(title=r.title, help=r.help) for key, r in known.items()}
-
-        translated = {key: portuguese.RULES.get(key) or rule(key) for key in RULES}
-        return Rules(en=texts(RULES), pt=texts(translated))
+        return rule_texts()
 
     @app.get("/api/analyses/{analysis_id}/report.{report_format}")
     def report(analysis_id: _Id, report_format: ReportFormat) -> Response:
         """The report as a file: the page opens the HTML one and downloads the others."""
         found = _find(analysis_id)
-        render, media_type = _RENDERERS[report_format]
+        render, media_type = RENDERERS[report_format]
         headers = {"Content-Security-Policy": _SANDBOX}
         if report_format is not ReportFormat.HTML:
             name = re.sub(r"[^\w.-]+", "-", display_name(found.source)).strip("-.") or "report"

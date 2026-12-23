@@ -1,0 +1,23 @@
+# The repositories of the static demo (Day 19, D-136 and D-138), in the order of its home page.
+# Each one is analyzed at the commit written here, so the demo changes only when this file does.
+# "current" is the commit of DevLens being published.
+
+[[repository]]
+url = "https://github.com/pallets/flask"
+commit = "49943b5a94413a530761350f04e896f76e8d620e"
+
+[[repository]]
+url = "https://github.com/expressjs/express"
+commit = "43fca52d28a422c8be48fd489cbd4f2d6152bab6"
+
+[[repository]]
+url = "https://github.com/lobsters/lobsters"
+commit = "b272838a04fd5ef171cf4c2aaa3f2cab53c23d02"
+
+[[repository]]
+url = "https://github.com/vitejs/vite"
+commit = "46e06b19a2c4052e51b7a40f60644c0a1e2eccda"
+
+[[repository]]
+url = "https://github.com/JoaoAlves20/DevLens"
+commit = "current"

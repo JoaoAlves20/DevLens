@@ -2,6 +2,7 @@
 
 // The HUD components (docs/design/visual-direction.md).
 import { useState, type ReactNode } from "react";
+import { href } from "@/lib/api";
 import { useLanguage, type Language } from "@/lib/i18n";
 import { tone, type Folder, type Share, type Severity, type Tone } from "@/lib/summary";
 
@@ -217,7 +218,7 @@ export function LanguageSwitch() {
 export function TopBar({ children }: { children?: ReactNode }) {
   return (
     <header className="topbar">
-      <a className="brand" href="/">
+      <a className="brand" href={href("/")}>
         DEVLENS
       </a>
       {children}
