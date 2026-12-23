@@ -6,6 +6,8 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
 ### Added
 - `devlens serve` (Day 14): a local page, in English and Portuguese, to analyze repositories and
   folders, follow and cancel the analyses, and keep their reports in a SQLite file until they are
