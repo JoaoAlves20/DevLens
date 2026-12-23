@@ -360,6 +360,8 @@ def test_the_interface_files(client: TestClient) -> None:
     assert "script-src" not in missing.headers["content-security-policy"]
     moved = client.get("/analysis", follow_redirects=False)
     assert (moved.status_code, moved.headers["location"]) == (308, "/analysis/")
+    kept = client.get("/analysis?id=3&view=graph", follow_redirects=False)
+    assert kept.headers["location"] == "/analysis/?id=3&view=graph"
     for outside in ("/..%2f..%2fpyproject.toml", "/%5c..%5capp.py", "/../app.py", "/static/x"):
         assert client.get(outside).status_code == 404
     unknown = client.get("/api/nothing")

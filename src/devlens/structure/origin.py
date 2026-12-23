@@ -8,6 +8,7 @@ The rules follow GitHub Linguist's most common ones.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from pathlib import PurePosixPath
 
 from devlens.report import FileOrigin
@@ -18,6 +19,8 @@ VENDOR_DIRS = frozenset(
 #: Build output and test coverage reports; ``.next`` and ``_next`` are what Next.js builds and
 #: exports (D-134).
 GENERATED_DIRS = frozenset({"dist", "coverage", "htmlcov", ".next", "_next"})
+#: The folder of a static export of Next.js; the whole folder that holds it is generated (D-135).
+NEXT_EXPORT = "_next"
 LOCKFILES = frozenset(
     {
         "package-lock.json",
@@ -70,6 +73,22 @@ def origin_from_path(path: str) -> FileOrigin:
     ):
         return FileOrigin.GENERATED
     return FileOrigin.AUTHORED
+
+
+def next_exports(paths: Iterable[str]) -> set[str]:
+    """The folders that hold a ``_next`` folder: a static export of Next.js, whose pages and
+    data files (``index.html``, ``__next.*.txt``) sit next to it (D-135). ``""`` is the root."""
+    exports: set[str] = set()
+    for path in paths:
+        parts = PurePosixPath(path).parts[:-1]
+        if NEXT_EXPORT in parts:
+            exports.add("/".join(parts[: parts.index(NEXT_EXPORT)]))
+    return exports
+
+
+def in_next_export(path: str, exports: set[str]) -> bool:
+    folders = PurePosixPath(path).parts[:-1]
+    return any("/".join(folders[:depth]) in exports for depth in range(len(folders) + 1))
 
 
 def has_generated_marker(text: str) -> bool:

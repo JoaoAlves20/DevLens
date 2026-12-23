@@ -17,6 +17,12 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - The build output of Next.js (`.next/`, `_next/`) is generated code, like `dist/` (D-134).
+- A folder that holds a `_next` folder is a static export of Next.js, and every file in it is
+  generated, also its pages and data files (`index.html`, `__next.*.txt`) (D-135).
+
+### Fixed
+- `devlens serve`: a page asked without its final slash (`/analysis?id=3`) kept its address
+  parameters when it was redirected, so the analysis opened instead of "There is no such analysis".
 
 ## [0.4.0] - 2026-12-23
 

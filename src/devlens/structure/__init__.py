@@ -24,7 +24,12 @@ from devlens.report import (
 from devlens.structure import languages
 from devlens.structure.hygiene import check_hygiene
 from devlens.structure.lines import count_lines
-from devlens.structure.origin import has_generated_marker, origin_from_path
+from devlens.structure.origin import (
+    has_generated_marker,
+    in_next_export,
+    next_exports,
+    origin_from_path,
+)
 
 LARGEST_FILES = 10
 #: Only code and markup are ranked and judged by size: a long JSON fixture or a long README
@@ -40,7 +45,8 @@ def analyze_structure(
     root: Path, files: Sequence[FileEntry], thresholds: LargeFileThresholds | None = None
 ) -> tuple[list[FileEntry], Structure, list[Finding]]:
     """Enrich every file with language, origin and line counts, then summarize."""
-    enriched = [_enrich(root, entry) for entry in files]
+    exports = next_exports(entry.path for entry in files)
+    enriched = [_enrich(root, entry, exports) for entry in files]
     authored = [f for f in enriched if f.origin is FileOrigin.AUTHORED and f.lines is not None]
 
     by_language = _languages(authored)
@@ -70,8 +76,10 @@ def analyze_structure(
     )
 
 
-def _enrich(root: Path, entry: FileEntry) -> FileEntry:
+def _enrich(root: Path, entry: FileEntry, exports: set[str]) -> FileEntry:
     origin = origin_from_path(entry.path)
+    if origin is FileOrigin.AUTHORED and in_next_export(entry.path, exports):
+        origin = FileOrigin.GENERATED
     if entry.status is not FileStatus.OK:
         language = languages.detect(entry.path)
         return entry.model_copy(update={"language": _name(language), "origin": origin})
