@@ -15,8 +15,9 @@ from devlens.report import FileOrigin
 VENDOR_DIRS = frozenset(
     {"vendor", "vendors", "third_party", "third-party", "thirdparty", "Godeps", "bower_components"}
 )
-#: Build output and test coverage reports.
-GENERATED_DIRS = frozenset({"dist", "coverage", "htmlcov"})
+#: Build output and test coverage reports; ``.next`` and ``_next`` are what Next.js builds and
+#: exports (D-134).
+GENERATED_DIRS = frozenset({"dist", "coverage", "htmlcov", ".next", "_next"})
 LOCKFILES = frozenset(
     {
         "package-lock.json",

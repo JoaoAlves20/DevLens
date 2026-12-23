@@ -91,6 +91,7 @@ devlens analyze owner/repo --history 90         # só os últimos 90 dias do his
 devlens analyze ./meu-projeto -c regras.toml    # a sua configuração no lugar da do repositório
 devlens diagram dono/repo                       # a arquitetura como diagrama Mermaid
 devlens diagram relatorio.json -f dot -o arq.dot # Graphviz, a partir de um relatório salvo
+devlens compare base.json head.json             # o que mudou entre dois relatórios salvos
 devlens info                                    # o que esta versão analisa
 ```
 
@@ -119,6 +120,12 @@ e todos os achados podem ser filtrados por severidade, área, regra, pasta e tex
 computador consegue abrir ([detalhes](docs/serve.md), em inglês).
 
 ![O grafo de dependências de pallets/flask no devlens serve, com o raio de impacto de signals.py aceso](docs/images/dashboard.pt-BR.png)
+
+**Nos pull requests:** a GitHub Action analisa a base e o pull request e mantém um único comentário
+atualizado com a variação da nota de saúde, os achados que o pull request cria e os que ele
+resolve. Ela envia os achados para o code scanning e, com `fail-on: high`, reprova o check quando o
+pull request cria um achado alto ou crítico ([detalhes](action/README.md), em inglês). Fora do
+GitHub, `devlens compare base.json head.json` faz a mesma comparação.
 
 **O mesmo commit só é analisado uma vez.** O relatório de um repositório remoto fica na sua pasta
 de cache (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` ou `~/.cache/devlens`; dá para
@@ -262,7 +269,7 @@ flowchart TB
 
 | Área | O que o DevLens vai reportar |
 |---|---|
-| **CI** | Uma GitHub Action que comenta nos pull requests a variação da nota de saúde |
+| **Demo** | Uma demo estática no GitHub Pages: o painel de alguns projetos conhecidos, sem instalar nada |
 
 ## Desenvolvimento
 

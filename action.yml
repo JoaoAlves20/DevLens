@@ -1,0 +1,85 @@
+name: DevLens
+description: Health score of a repository, and what a pull request changes in it, with SARIF for code scanning.
+author: João Alves
+branding:
+  icon: activity
+  color: green
+
+# Day 18 (D-127 - D-133): see action/README.md. The DevLens used is the one of this tag of the
+# action, installed from its own files, so the action and the tool are always the same version.
+
+inputs:
+  path:
+    description: Folder to analyze, relative to the workspace. Check it out with fetch-depth 0 to read the Git history.
+    default: "."
+  fail-on:
+    description: Fail when the pull request adds a finding this severe or more (critical, high, medium, low or info). Empty never fails.
+    default: ""
+  comment:
+    description: Comment on the pull request with the change in health score, and update that comment on each push.
+    default: "true"
+  upload-sarif:
+    description: Send the findings to GitHub code scanning. Without code scanning (a private repository without Advanced Security) it warns and goes on.
+    default: "true"
+  offline:
+    description: Do not look up vulnerabilities, latest versions and licenses online.
+    default: "false"
+  token:
+    description: Token for the comment. It needs pull-requests write permission.
+    default: ${{ github.token }}
+
+outputs:
+  score:
+    description: Health score of the analyzed commit, empty when there is none.
+    value: ${{ steps.analyze.outputs.score }}
+  change:
+    description: Change in health score from the base of the pull request, empty when it cannot be compared.
+    value: ${{ steps.analyze.outputs.change }}
+  new-findings:
+    description: Findings the pull request adds.
+    value: ${{ steps.analyze.outputs.new-findings }}
+  report:
+    description: Path of the JSON report.
+    value: ${{ steps.analyze.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        enable-cache: false
+        python-version: "3.12"
+    - name: Install DevLens
+      shell: bash
+      run: |
+        uv tool install --quiet "${GITHUB_ACTION_PATH}"
+        uv tool dir --bin >> "${GITHUB_PATH}"
+    - name: Analyze
+      id: analyze
+      shell: bash
+      env:
+        DEVLENS_PATH: ${{ inputs.path }}
+        DEVLENS_FAIL_ON: ${{ inputs.fail-on }}
+        DEVLENS_COMMENT: ${{ inputs.comment }}
+        DEVLENS_OFFLINE: ${{ inputs.offline }}
+        GH_TOKEN: ${{ inputs.token }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: bash "${GITHUB_ACTION_PATH}/action/run.sh"
+    - name: Upload SARIF
+      if: inputs.upload-sarif == 'true' && steps.analyze.outputs.sarif != ''
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      with:
+        sarif_file: ${{ steps.analyze.outputs.sarif }}
+        checkout_path: ${{ github.workspace }}/${{ inputs.path }}
+        category: devlens
+    - name: Check the new findings
+      if: steps.analyze.outputs.failing != '' && steps.analyze.outputs.failing != '0'
+      shell: bash
+      env:
+        FAILING: ${{ steps.analyze.outputs.failing }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        echo "::error title=DevLens::The pull request adds ${FAILING} finding(s) ${FAIL_ON} or more severe."
+        exit 1

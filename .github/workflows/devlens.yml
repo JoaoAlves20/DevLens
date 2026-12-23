@@ -1,0 +1,23 @@
+name: DevLens
+
+# DevLens on its own pull requests (Day 18): the action of this commit (uses: ./) comments the
+# change in health score and sends the findings to code scanning.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+
+jobs:
+  devlens:
+    name: Health score
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./
