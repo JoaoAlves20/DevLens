@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from devlens.report import (
     DirectoryStats,
@@ -145,13 +145,25 @@ def _languages(authored: Sequence[FileEntry]) -> list[LanguageStats]:
     return sorted(stats, key=lambda s: (-s.lines.code, s.name))
 
 
+def folders_of(path: str) -> list[str]:
+    """The folders holding a file of the report, the closest first, ending with ``.``.
+
+    Plain string work: ``PurePosixPath.parents`` is slow over hundreds of thousands of paths,
+    and the report's paths are already normalized."""
+    folders = []
+    while "/" in path:
+        path = path.rpartition("/")[0]
+        folders.append(path)
+    folders.append(".")
+    return folders
+
+
 def _directories(files: Sequence[FileEntry]) -> list[DirectoryStats]:
     totals: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
     for entry in files:
         code = _code(entry) if entry.origin is FileOrigin.AUTHORED else 0
-        parent = PurePosixPath(entry.path).parent
-        for folder in (parent, *parent.parents):
-            total = totals[folder.as_posix()]
+        for folder in folders_of(entry.path):
+            total = totals[folder]
             total[0] += 1
             total[1] += entry.size_bytes
             total[2] += code
@@ -180,4 +192,4 @@ def _large_files(authored: Sequence[FileEntry], thresholds: LargeFileThresholds)
     return findings
 
 
-__all__ = ["LARGE_FILE_LOW", "LARGE_FILE_MEDIUM", "analyze_structure"]
+__all__ = ["LARGE_FILE_LOW", "LARGE_FILE_MEDIUM", "analyze_structure", "folders_of"]

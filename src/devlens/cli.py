@@ -154,13 +154,13 @@ MaxSizeOption = Annotated[
     str | None,
     typer.Option(
         "--max-size",
-        help=f"Largest repository accepted [default: {DEFAULT_LIMITS.max_repo_bytes // MB}MB].",
+        help=f"Largest repository accepted \\[default: {DEFAULT_LIMITS.max_repo_bytes // MB}MB].",
     ),
 ]
 MaxFilesOption = Annotated[
     int | None,
     typer.Option(
-        "--max-files", min=1, help=f"Most files accepted [default: {DEFAULT_LIMITS.max_files}]."
+        "--max-files", min=1, help=f"Most files accepted \\[default: {DEFAULT_LIMITS.max_files}]."
     ),
 ]
 TimeoutOption = Annotated[
@@ -168,7 +168,7 @@ TimeoutOption = Annotated[
     typer.Option(
         "--timeout",
         min=1,
-        help=f"Seconds allowed for cloning [default: {DEFAULT_LIMITS.timeout_seconds}].",
+        help=f"Seconds allowed for cloning \\[default: {DEFAULT_LIMITS.timeout_seconds}].",
     ),
 ]
 MaxFileSizeOption = Annotated[
@@ -177,7 +177,7 @@ MaxFileSizeOption = Annotated[
         "--max-file-size",
         help=(
             "Larger files are listed but not parsed "
-            f"[default: {DEFAULT_LIMITS.max_file_bytes // MB}MB]."
+            f"\\[default: {DEFAULT_LIMITS.max_file_bytes // MB}MB]."
         ),
     ),
 ]
@@ -343,7 +343,7 @@ def diagram_command(
     depth: Annotated[
         int | None,
         typer.Option(
-            "--depth", min=1, help="Folder levels drawn [default: the most that fit 30 folders]."
+            "--depth", min=1, help="Folder levels drawn \\[default: the most that fit 30 folders]."
         ),
     ] = None,
     output: Annotated[

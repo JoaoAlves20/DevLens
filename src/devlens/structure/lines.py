@@ -11,8 +11,10 @@ such markers (Python triple quotes, JavaScript template literals) are handled.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from functools import cache
 from typing import Literal
 
 from devlens.report import LineCounts
@@ -31,13 +33,31 @@ def count_lines(text: str, language: Language) -> LineCounts:
 def line_kinds(lines: Iterable[str], language: Language) -> Iterator[LineKind]:
     """The kind of each line, in order (lets callers count any range of lines)."""
     state: _Open = None
+    markers = _markers(language)
     for raw in lines:
         line = raw.strip()
         if not line:
             yield "blank"
             continue
+        if state is None and (markers is None or not markers.search(line)):
+            yield "code"  # Most lines: no comment or string marker at all.
+            continue
         has_code, state = _scan(line, language, state)
         yield "code" if has_code else "comment"
+
+
+@cache
+def _markers(language: Language) -> re.Pattern[str] | None:
+    """Finds any text that may open a comment or a multi-line string; None when nothing can."""
+    found = {
+        *language.line_comments,
+        *(start for start, _ in language.block_comments),
+        *(start for start, _ in language.line_start_blocks),
+        *language.multiline_strings,
+    }
+    if not found:
+        return None
+    return re.compile("|".join(re.escape(marker) for marker in sorted(found)))
 
 
 def _scan(line: str, lang: Language, state: _Open) -> tuple[bool, _Open]:

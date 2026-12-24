@@ -36,6 +36,15 @@ def test_no_args_shows_help() -> None:
     assert "Usage" in result.output
 
 
+def test_the_help_shows_the_default_limits() -> None:
+    result = runner.invoke(app, ["analyze", "--help"])
+
+    # The help wraps lines inside its box: compare without the box and the line breaks.
+    text = " ".join(plain(result.output).replace("│", " ").split())
+    assert "Most files accepted [default: 50000]." in text
+    assert "Seconds allowed for cloning [default: 300]." in text
+
+
 def test_info_command_runs() -> None:
     result = runner.invoke(app, ["info"])
 

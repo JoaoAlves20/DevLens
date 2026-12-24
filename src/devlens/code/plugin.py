@@ -19,8 +19,22 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
+from tree_sitter import Node, Query, QueryCursor
+
 from devlens.code.tokens import TokenStream
 from devlens.report import Dependency, Function, ImportKind
+
+#: tree-sitter counts the depth of a node in 16 bits: past it, a query takes quadratic time
+#: (one expression ``a + b + ...`` with 100,000 terms took minutes). Patterns never start
+#: deeper; code that deep only exists in generated files.
+_MAX_START_DEPTH = 65_000
+
+
+def run_query(query: Query, root: Node) -> dict[str, list[Node]]:
+    """The nodes captured by ``query`` under ``root``, by capture name."""
+    cursor = QueryCursor(query)
+    cursor.set_max_start_depth(_MAX_START_DEPTH)
+    return cursor.captures(root)
 
 
 @dataclass(frozen=True)

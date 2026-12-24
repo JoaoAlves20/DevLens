@@ -455,3 +455,16 @@ def test_analyze_code_links_javascript_and_typescript(tmp_path: Path) -> None:
     ]
     functions = {e.path: [f.name for f in e.functions] for e in entries if e.functions}
     assert functions == {"src/math.ts": ["sum"], "src/legacy.js": ["exports"]}
+
+
+def test_a_chain_deeper_than_tree_sitter_counts_is_still_read() -> None:
+    # 70,000 nested binary expressions: past 65,535 levels, tree-sitter queries took minutes.
+    terms = 70_000
+    source = "function f() { return " + " + ".join(f"'{i}'" for i in range(terms)) + " || x; }\n"
+
+    parsed = PLUGIN.parse("x.js", source.encode())
+
+    assert parsed.tokens is not None
+    assert len(parsed.tokens) > 2 * terms
+    assert [f.name for f in parsed.functions] == ["f"]
+    assert parsed.functions[0].complexity == 2  # The ``||`` at the top of the chain.

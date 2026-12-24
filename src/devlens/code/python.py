@@ -18,10 +18,10 @@ from functools import cache
 from pathlib import PurePosixPath
 
 import tree_sitter_python
-from tree_sitter import Language, Node, Parser, Query, QueryCursor
+from tree_sitter import Language, Node, Parser, Query
 
 from devlens.code.metrics import Span, code_line_counter, complexity
-from devlens.code.plugin import ParsedFile, RawImport, Repository, Resolution
+from devlens.code.plugin import ParsedFile, RawImport, Repository, Resolution, run_query
 from devlens.code.tokens import TokenRules, read_tokens
 from devlens.report import Dependency, Ecosystem, Function, ImportKind
 from devlens.structure import languages
@@ -50,7 +50,7 @@ _QUERY = """
 
 
 _IMPORTS = frozenset({"import_statement", "import_from_statement", "future_import_statement"})
-_TOKENS = TokenRules(is_import=lambda node: node.type in _IMPORTS)
+_TOKENS = TokenRules(is_import=lambda _node: True, import_types=_IMPORTS)
 
 
 @cache
@@ -68,7 +68,7 @@ class PythonPlugin:
 
     def parse(self, path: str, source: bytes) -> ParsedFile:
         tree = Parser(_language()).parse(source)
-        captures = QueryCursor(_query()).captures(tree.root_node)
+        captures = run_query(_query(), tree.root_node)
         imports = [i for node in captures.get("import", []) for i in _plain_imports(node)]
         imports += [_from_import(node) for node in captures.get("from_import", [])]
         imports.sort(key=lambda i: (i.line, i.module))

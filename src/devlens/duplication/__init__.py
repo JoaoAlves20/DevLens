@@ -9,7 +9,9 @@ pieces match exactly when these encodings are equal.
 How the copies are found:
 
 1. a rolling hash gives every window of ``min_tokens`` tokens its encoding, in linear time;
-   windows with equal hashes are the seeds;
+   windows with equal hashes are the seeds. Most windows are unique: two bitmaps find the
+   hashes seen more than once before any position is kept, so memory follows the seeds, not
+   the size of the repository;
 2. a seed is extended in both directions for as long as *all* its occurrences keep matching,
    checked token by token, so names far apart must be consistent too;
 3. a piece copied in several places is one group with every location (D-081). Groups are
@@ -21,6 +23,7 @@ Everything is deterministic: the same files always give the same groups.
 
 from __future__ import annotations
 
+from array import array
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -39,6 +42,8 @@ from devlens.report import (
 #: irrelevant; the base is any large constant, fixed so that results never change.
 _MODULUS = (1 << 61) - 1
 _BASE = 1_000_003_000_017
+#: No window starts at this position (hashes are below ``_MODULUS``).
+_NO_WINDOW = 1 << 63
 #: Locations named in the message of a finding; ``related`` lists them all.
 _NAMED = 3
 
@@ -99,21 +104,23 @@ class _Group:
 
 
 class _Corpus:
-    """The tokens of several files, one after the other, addressed by one position."""
+    """The tokens of several files, one after the other, addressed by one position.
+
+    Arrays, not lists: a large repository has millions of tokens."""
 
     def __init__(self, files: Mapping[str, TokenStream]) -> None:
         self._paths: list[str] = []
         #: The file each token belongs to, as an index of ``_paths``.
-        self._file: list[int] = []
-        self._line: list[int] = []
-        self._end_line: list[int] = []
+        self._file = array("i")
+        self._line = array("i")
+        self._end_line = array("i")
         #: A number per distinct text.
-        self._text: list[int] = []
+        self._text = array("i")
         #: For names, how many tokens back (and ahead) the same name appears in the file; 0
         #: when it does not, and always 0 for the other tokens.
-        self._back: list[int] = []
-        self._ahead: list[int] = []
-        self._is_name: list[bool] = []
+        self._back = array("i")
+        self._ahead = array("i")
+        self._is_name = bytearray()
         #: Where each file starts and ends.
         self._bounds: list[tuple[int, int]] = []
         #: Lines holding at least one token.
@@ -124,13 +131,13 @@ class _Corpus:
             stream = files[path]
             start = len(self._text)
             self._paths.append(path)
-            self._text += [ids.setdefault(text, len(ids)) for text in stream.texts]
+            self._text.extend(ids.setdefault(text, len(ids)) for text in stream.texts)
             self._is_name += stream.names
             self._line += stream.lines
             self._end_line += stream.end_lines
-            self._file += [len(self._bounds)] * len(stream)
-            self._back += [0] * len(stream)
-            self._ahead += [0] * len(stream)
+            self._file += array("i", [len(self._bounds)]) * len(stream)
+            self._back += array("i", [0]) * len(stream)
+            self._ahead += array("i", [0]) * len(stream)
             last: dict[int, int] = {}
             for at in range(start, len(self._text)):
                 if self._is_name[at]:
@@ -153,36 +160,58 @@ class _Corpus:
         """The positions whose window appears more than once, by hash, and the hash of each."""
         # Names and other tokens never share a code: names are even, the others odd. A name new
         # to the window is 2.
-        code = [
-            2 * self._back[at] + 2 if self._is_name[at] else 2 * self._text[at] + 3
-            for at in range(len(self._text))
-        ]
+        code = array(
+            "q",
+            (
+                2 * self._back[at] + 2 if self._is_name[at] else 2 * self._text[at] + 3
+                for at in range(len(self._text))
+            ),
+        )
         powers = [1] * window
         for exponent in range(1, window):
             powers[exponent] = powers[exponent - 1] * _BASE % _MODULUS
-        found: dict[int, list[int]] = defaultdict(list)
+        top = powers[window - 1]
+        # First pass: the hash of every window, and which hashes come back. A bitmap slot is
+        # shared by several hashes, so "twice" may be wrong, never "once": the second pass
+        # still checks.
+        hashes = array("Q", [_NO_WINDOW]) * len(code)
+        size = 1 << max(16, (8 * len(code)).bit_length())
+        mask = size - 1
+        once = bytearray(size >> 3)
+        twice = bytearray(size >> 3)
         for start, end in self._bounds:
             if end - start < window:
                 continue
             value = 0
             for at in range(start, start + window):
                 value = (value * _BASE + code[at]) % _MODULUS
-            found[value].append(start)
-            for at in range(start + 1, end - window + 1):
-                # The token leaving the window; when it is a name used again inside it, that
-                # next use becomes the first one, "new".
-                gone = at - 1
-                name = self._is_name[gone]
-                value -= (2 if name else code[gone]) * powers[window - 1]
-                ahead = self._ahead[gone]
-                if ahead and ahead < window:
-                    value -= 2 * ahead * powers[window - 1 - ahead]
-                entering = at + window - 1
-                incoming = code[entering]
-                if self._back[entering] >= window:
-                    incoming = 2
-                value = (value * _BASE + incoming) % _MODULUS
-                found[value].append(at)
+            for at in range(start, end - window + 1):
+                if at > start:
+                    # The token leaving the window; when it is a name used again inside it,
+                    # that next use becomes the first one, "new".
+                    gone = at - 1
+                    value -= (2 if self._is_name[gone] else code[gone]) * top
+                    ahead = self._ahead[gone]
+                    if ahead and ahead < window:
+                        value -= 2 * ahead * powers[window - 1 - ahead]
+                    entering = at + window - 1
+                    incoming = 2 if self._back[entering] >= window else code[entering]
+                    value = (value * _BASE + incoming) % _MODULUS
+                hashes[at] = value
+                slot = value & mask
+                byte, bit = slot >> 3, 1 << (slot & 7)
+                if once[byte] & bit:
+                    twice[byte] |= bit
+                else:
+                    once[byte] |= bit
+        del code, once
+        # Second pass: keep the positions of the hashes that may repeat.
+        found: dict[int, list[int]] = defaultdict(list)
+        for at, value in enumerate(hashes):
+            if value != _NO_WINDOW:
+                slot = value & mask
+                if twice[slot >> 3] >> (slot & 7) & 1:
+                    found[value].append(at)
         seeds = {value: places for value, places in found.items() if len(places) > 1}
         return seeds, {at: value for value, places in seeds.items() for at in places}
 

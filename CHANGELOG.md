@@ -23,8 +23,17 @@ project uses [Semantic Versioning](https://semver.org/).
 - The build output of Next.js (`.next/`, `_next/`) is generated code, like `dist/` (D-134).
 - A folder that holds a `_next` folder is a static export of Next.js, and every file in it is
   generated, also its pages and data files (`index.html`, `__next.*.txt`) (D-135).
+- Faster and lighter on large repositories (Day 20), with the same reports: discourse/discourse
+  went from 108 s and 3.0 GB of memory to 61 s and 1.1 GB, django/django from 18 s and 960 MB to
+  11 s and 320 MB. The tokens of each file are kept in compact arrays, the duplication analysis
+  keeps only the windows that repeat, and lines without a comment or string marker are counted
+  at once.
 
 ### Fixed
+- A very long chain in one expression (`a + b + ...`, `a.b.c...`, as in minified code) took
+  quadratic time to parse: a file with 200,000 terms took six minutes, now under a second.
+- `devlens analyze --help` showed an empty default for `--max-size`, `--max-files`, `--timeout`
+  and `--max-file-size`.
 - `devlens serve`: a page asked without its final slash (`/analysis?id=3`) kept its address
   parameters when it was redirected, so the analysis opened instead of "There is no such analysis".
 

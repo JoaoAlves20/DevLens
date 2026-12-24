@@ -30,10 +30,10 @@ from dataclasses import dataclass, field
 from functools import cache
 
 import tree_sitter_ruby
-from tree_sitter import Language, Node, Parser, Query, QueryCursor
+from tree_sitter import Language, Node, Parser, Query
 
 from devlens.code.metrics import code_line_counter
-from devlens.code.plugin import ParsedFile, RawImport, Repository, Resolution
+from devlens.code.plugin import ParsedFile, RawImport, Repository, Resolution, run_query
 from devlens.code.tokens import TokenRules, read_tokens
 from devlens.report import Dependency, Ecosystem, Function, ImportKind
 from devlens.structure import languages
@@ -50,14 +50,13 @@ _QUERY = """
 (singleton_class) @singleton_class
 (method) @method
 (singleton_method) @singleton_method
-(call block: [(block) (do_block)] @block)
+(call) @call
 (block_argument) @block_argument
-(call operator: "&.") @safe_navigation
 [
   (if) (unless) (elsif) (if_modifier) (unless_modifier) (conditional) (while) (until) (for)
   (when) (in_clause) (rescue_modifier)
 ] @decision
-(binary operator: ["and" "or" "&&" "||"]) @decision
+(binary) @binary
 (operator_assignment operator: ["||=" "&&="]) @decision
 [(while_modifier) (until_modifier)] @loop_modifier
 (rescue) @rescue
@@ -134,7 +133,36 @@ _TOKENS = TokenRules(
     names=frozenset({"constant", "instance_variable", "class_variable", "global_variable"}),
     literals=frozenset({"string", "regex", "heredoc_body"}),
     is_import=_is_import,
+    import_types=frozenset({"call"}),
 )
+
+
+#: Operators that add a decision point, as ``&&`` does.
+_LOGICAL = frozenset({"and", "or", "&&", "||"})
+
+
+def _picked(captures: dict[str, list[Node]]) -> dict[str, list[Node]]:
+    """Find the blocks, safe navigations and ``&&`` that the query leaves to Python.
+
+    A tree-sitter pattern that checks a child after another one, as in ``(call operator:
+    "&.")``, takes quadratic time on a long chain (``a.b.c...``): the query captures every call
+    and binary expression, and they are picked here."""
+    blocks = captures.setdefault("block", [])
+    safe = captures.setdefault("safe_navigation", [])
+    for call in captures.pop("call", []):
+        block = call.child_by_field_name("block")
+        if block is not None and block.type in ("block", "do_block"):
+            blocks.append(block)
+        operator = call.child_by_field_name("operator")
+        if operator is not None and operator.type == "&.":
+            safe.append(call)
+    blocks.sort(key=lambda node: node.start_byte)
+    decisions = captures.setdefault("decision", [])
+    for node in captures.pop("binary", []):
+        operator = node.child_by_field_name("operator")
+        if operator is not None and operator.type in _LOGICAL:
+            decisions.append(node)
+    return captures
 
 
 class RubyPlugin:
@@ -142,7 +170,7 @@ class RubyPlugin:
 
     def parse(self, path: str, source: bytes) -> ParsedFile:
         tree = Parser(_language()).parse(source)
-        captures = QueryCursor(_query()).captures(tree.root_node)
+        captures = _picked(run_query(_query(), tree.root_node))
         walk = _Walk(captures)
         walk.run()
         imports = [i for node in captures.get("require", []) if (i := _require(node))]
