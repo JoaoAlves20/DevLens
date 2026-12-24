@@ -158,4 +158,6 @@ def test_the_command_refuses_what_is_not_a_report(tmp_path: Path) -> None:
     result = runner.invoke(app, ["compare", str(other), str(other)])
 
     assert result.exit_code == 1
-    assert "is not a report of this DevLens version" in ANSI.sub("", result.output)
+    # The terminal wraps the message where the temporary path ends: compare without line breaks.
+    message = " ".join(ANSI.sub("", result.output).split())
+    assert "is not a report of this DevLens version" in message
