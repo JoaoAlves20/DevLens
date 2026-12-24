@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -213,6 +214,8 @@ def _screenshot(report: Report, browser: str, name: str, language: str) -> None:
             check=True,
             capture_output=True,
             timeout=60,
+            # Chrome on Linux ignores --lang and follows the environment.
+            env={**os.environ, "LANGUAGE": language.replace("-", "_"), "LC_ALL": "C.UTF-8"},
         )
     image = Image.open(IMAGES / name).convert("RGB")
     image.quantize(256, dither=Image.Dither.NONE).save(IMAGES / name, optimize=True)

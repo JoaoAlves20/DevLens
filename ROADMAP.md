@@ -30,7 +30,7 @@ The scope of a Day can change: when it does, the change is a decision recorded i
 | 17 | Treemap, dependency matrix, findings explorer · **release v0.4.0** | v0.4.0 | [#19](https://github.com/JoaoAlves20/DevLens/issues/19) | Done |
 | 18 | GitHub Action: PR comment with the health score change, SARIF upload | v1.0.0 | [#20](https://github.com/JoaoAlves20/DevLens/issues/20) | Done |
 | 19 | Static demo on GitHub Pages | v1.0.0 | [#21](https://github.com/JoaoAlves20/DevLens/issues/21) | Done |
-| 20 | Hardening, documentation review · **release v1.0.0** | v1.0.0 | [#22](https://github.com/JoaoAlves20/DevLens/issues/22) | Planned |
+| 20 | Hardening, documentation review · **release v1.0.0** | v1.0.0 | [#22](https://github.com/JoaoAlves20/DevLens/issues/22) | Done |
 
 ---
 

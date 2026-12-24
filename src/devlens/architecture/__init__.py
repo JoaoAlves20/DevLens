@@ -42,6 +42,7 @@ from devlens.report import (
     Severity,
     Thresholds,
 )
+from devlens.structure import folders_of
 from devlens.structure.hygiene import is_test_path
 
 #: A cycle of this many files or more is ``high`` instead of ``medium`` (D-063).
@@ -147,10 +148,10 @@ def _folders(digraph: nx.DiGraph[str]) -> list[FolderMetrics]:
     fan_in: dict[str, set[str]] = defaultdict(set)
     fan_out: dict[str, set[str]] = defaultdict(set)
     for node in digraph.nodes:
-        for folder in _folders_of(node):
+        for folder in folders_of(node):
             files[folder] += 1
     for source, target in digraph.edges:
-        inside_source, inside_target = set(_folders_of(source)), set(_folders_of(target))
+        inside_source, inside_target = set(folders_of(source)), set(folders_of(target))
         for folder in inside_target - inside_source:
             fan_in[folder].add(source)
         for folder in inside_source - inside_target:
@@ -165,10 +166,6 @@ def _folders(digraph: nx.DiGraph[str]) -> list[FolderMetrics]:
         )
         for folder, count in sorted(files.items())
     ]
-
-
-def _folders_of(path: str) -> list[str]:
-    return [str(parent) for parent in PurePosixPath(path).parents]
 
 
 # ---------------------------------------------------------------------------------------- cycles

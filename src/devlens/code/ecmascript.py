@@ -33,10 +33,10 @@ from typing import Any
 
 import tree_sitter_javascript
 import tree_sitter_typescript
-from tree_sitter import Language, Node, Parser, Query, QueryCursor
+from tree_sitter import Language, Node, Parser, Query
 
 from devlens.code.metrics import Span, code_line_counter, complexity
-from devlens.code.plugin import ParsedFile, RawImport, Repository, Resolution
+from devlens.code.plugin import ParsedFile, RawImport, Repository, Resolution, run_query
 from devlens.code.tokens import TokenRules, read_tokens
 from devlens.report import Dependency, Ecosystem, Function, ImportKind
 from devlens.structure import languages
@@ -57,7 +57,7 @@ _COMMON_QUERY = """
   (do_statement) (catch_clause) (switch_case) (optional_chain) (assignment_pattern)
   (object_assignment_pattern)
 ] @decision
-(binary_expression operator: ["&&" "||" "??"] @decision)
+(binary_expression) @binary
 (augmented_assignment_expression operator: ["&&=" "||=" "??="] @decision)
 """
 
@@ -68,7 +68,7 @@ _TYPESCRIPT_QUERY = """
 (import_require_clause source: (string) @source)
 (abstract_class_declaration) @class
 (required_parameter value: (_)) @decision
-(call_expression "?." @decision)
+(call_expression) @any_call
 """
 
 _TYPESCRIPT_EXTENSIONS = (".ts", ".mts", ".cts")
@@ -87,6 +87,26 @@ def _grammar(kind: str) -> tuple[Language, Query]:
     )
     language = Language(raw)
     return language, Query(language, _COMMON_QUERY + _TYPESCRIPT_QUERY)
+
+
+#: Operators that add a decision point, as ``&&`` does.
+_LOGICAL = frozenset({"&&", "||", "??"})
+
+
+def _picked(captures: dict[str, list[Node]]) -> dict[str, list[Node]]:
+    """Add the decisions that the query leaves to Python.
+
+    A tree-sitter pattern that checks a child after another one, as in ``(binary_expression
+    operator: "&&")``, takes quadratic time on a long chain (``a + b + ... + z``, minified code
+    has them): the query captures every binary expression and call, and they are picked here."""
+    points = captures.setdefault("decision", [])
+    for node in captures.pop("binary", []):
+        operator = node.child_by_field_name("operator")
+        if operator is not None and operator.type in _LOGICAL:
+            points.append(operator)
+    for node in captures.pop("any_call", []):
+        points += (child for child in node.children if child.type == "?.")
+    return captures
 
 
 def _kind(path: str) -> str:
@@ -126,7 +146,17 @@ def _is_require(node: Node | None) -> bool:
 
 
 _TOKENS = TokenRules(
-    literals=frozenset({"string", "template_string", "regex"}), is_import=_is_import
+    literals=frozenset({"string", "template_string", "regex"}),
+    is_import=_is_import,
+    import_types=frozenset(
+        {
+            "import_statement",
+            "export_statement",
+            "lexical_declaration",
+            "variable_declaration",
+            "expression_statement",
+        }
+    ),
 )
 
 
@@ -137,7 +167,7 @@ class EcmaScriptPlugin:
         kind = _kind(path)
         grammar, query = _grammar(kind)
         tree = Parser(grammar).parse(source)
-        captures = QueryCursor(query).captures(tree.root_node)
+        captures = _picked(run_query(query, tree.root_node))
         declaration = path.lower().endswith(_DECLARATION_SUFFIXES)
         imports = [
             RawImport(

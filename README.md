@@ -68,6 +68,10 @@ Imports are resolved the way each language does it:
 
 What cannot be known without running the code is marked `unresolved`, never guessed.
 
+Large repositories fit on a laptop (Intel i5-12450H): django/django, 7 109 files and 550 000
+lines of code, takes 11 s and 320 MB of memory; discourse/discourse, 29 420 files and 2.9 million
+lines, takes about a minute and 1.1 GB.
+
 ## Install
 
 DevLens needs Python 3.11 or later; analyzing a remote repository also needs `git`.
@@ -95,6 +99,7 @@ devlens analyze ./my-project -c rules.toml      # your own configuration instead
 devlens diagram owner/repo                      # the architecture as a Mermaid diagram
 devlens diagram report.json -f dot -o arch.dot  # Graphviz, from a saved report
 devlens compare base.json head.json             # what changed between two saved reports
+devlens compare base.json head.json --fail-on high # exit code 1 for a new high or critical finding
 devlens info                                    # what this version analyzes
 ```
 
@@ -132,7 +137,7 @@ GitHub, `devlens compare base.json head.json` does the same comparison.
 
 **The same commit is analyzed once.** The report of a remote repository is kept in your cache
 folder (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` or `~/.cache/devlens`; change it
-with `DEVLENS_CACHE_DIR`): vite takes 32 s the first time and 6 s the next. The vulnerabilities and
+with `DEVLENS_CACHE_DIR`): vite takes 5 s the first time and 1.5 s the next. The vulnerabilities and
 latest versions are always checked again.
 
 **Safe by design** ([ADR 0006](docs/adr/0006-safe-repository-ingestion.md)):
@@ -312,7 +317,7 @@ one [milestone](https://github.com/JoaoAlves20/DevLens/milestones) per version.
 | | v0.2.0 ✅ | Import graphs (Python, JS/TS, Ruby/Zeitwerk), functions per file, architecture metrics, blast radius, layer and Rails rules, diagrams |
 | | v0.3.0 ✅ | Duplication, dependencies and vulnerabilities, churn / ownership / hotspots, health score, reports, cache by commit |
 | 2. Local web UI | v0.4.0 ✅ | `devlens serve`, HUD dashboard, interactive graph, treemap, matrix, findings explorer |
-| 3. Launch | v1.0.0 | GitHub Action ✅, [static demo](https://joaoalves20.github.io/DevLens/) ✅, hardening |
+| 3. Launch | v1.0.0 ✅ | GitHub Action, [static demo](https://joaoalves20.github.io/DevLens/), hardening |
 
 ## License
 

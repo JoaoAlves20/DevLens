@@ -1,6 +1,6 @@
 [project]
 name = "devlens-analyzer"
-version = "0.4.0"
+version = "1.0.0"
 description = "Static engineering analysis for code repositories: structure, technologies, architecture, duplication, dependencies, Git history, a health score and a technical report."
 readme = "docs/pypi-readme.md"
 license = "MIT"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import random
+from array import array
 from collections import defaultdict
 from pathlib import Path
 
@@ -229,9 +230,9 @@ def test_the_rolling_hash_finds_what_the_definition_finds(seed: int) -> None:
         names = [rng.random() < 0.6 for _ in range(size)]
         files[path] = TokenStream(
             texts=[rng.choice([b"x", b"y", b"z"] if n else [b"(", b")"]) for n in names],
-            names=names,
-            lines=list(range(1, size + 1)),
-            end_lines=list(range(1, size + 1)),
+            names=bytearray(names),
+            lines=array("i", range(1, size + 1)),
+            end_lines=array("i", range(1, size + 1)),
         )
     naive: dict[tuple[object, ...], list[int]] = defaultdict(list)
     offset = 0
