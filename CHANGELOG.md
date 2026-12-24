@@ -6,6 +6,8 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
 ### Added
 - `devlens compare base.json head.json` (Day 18): the change in the health score and in each area,
   the findings the head adds and those it resolves, in the terminal, as Markdown (`-o`) or as JSON

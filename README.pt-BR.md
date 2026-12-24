@@ -68,6 +68,10 @@ Os imports são resolvidos como cada linguagem faz:
 
 O que não dá para saber sem executar o código é marcado como `unresolved`, nunca adivinhado.
 
+Repositórios grandes cabem num notebook (Intel i5-12450H): o django/django, com 7 109 arquivos e
+550 000 linhas de código, leva 11 s e 320 MB de memória; o discourse/discourse, com 29 420 arquivos
+e 2,9 milhões de linhas, leva cerca de um minuto e 1,1 GB.
+
 ## Instalação
 
 O DevLens precisa do Python 3.11 ou mais recente; para analisar um repositório remoto,
@@ -91,11 +95,12 @@ devlens analyze ./meu-projeto -o relatorio.html # uma página para abrir no nave
 devlens analyze . -o dados.json -o resumo.md    # vários formatos numa análise só
 devlens analyze dono/repo --format json | jq .  # JSON na saída padrão (o progresso vai para o stderr)
 devlens analyze ./meu-projeto --offline         # sem checagem online das dependências
-devlens analyze owner/repo --history 90         # só os últimos 90 dias do histórico do Git
+devlens analyze dono/repo --history 90          # só os últimos 90 dias do histórico do Git
 devlens analyze ./meu-projeto -c regras.toml    # a sua configuração no lugar da do repositório
 devlens diagram dono/repo                       # a arquitetura como diagrama Mermaid
 devlens diagram relatorio.json -f dot -o arq.dot # Graphviz, a partir de um relatório salvo
 devlens compare base.json head.json             # o que mudou entre dois relatórios salvos
+devlens compare base.json head.json --fail-on high # código de saída 1 para um achado alto ou crítico novo
 devlens info                                    # o que esta versão analisa
 ```
 
@@ -133,7 +138,7 @@ GitHub, `devlens compare base.json head.json` faz a mesma comparação.
 
 **O mesmo commit só é analisado uma vez.** O relatório de um repositório remoto fica na sua pasta
 de cache (`%LOCALAPPDATA%\devlens\cache`, `~/Library/Caches/devlens` ou `~/.cache/devlens`; dá para
-mudar com `DEVLENS_CACHE_DIR`): o vite leva 32 s na primeira vez e 6 s na seguinte. As
+mudar com `DEVLENS_CACHE_DIR`): o vite leva 5 s na primeira vez e 1,5 s na seguinte. As
 vulnerabilidades e as últimas versões são sempre consultadas de novo.
 
 **Seguro por padrão** ([ADR 0006](docs/adr/0006-safe-repository-ingestion.md)):
@@ -314,7 +319,7 @@ O escopo de cada sessão está no [ROADMAP.md](ROADMAP.md), com uma issue por Da
 | | v0.2.0 ✅ | Grafos de imports (Python, JS/TS, Ruby/Zeitwerk), funções por arquivo, métricas de arquitetura, raio de impacto, regras de camadas e de Rails, diagramas |
 | | v0.3.0 ✅ | Duplicação, dependências e vulnerabilidades, churn / autoria / hotspots, nota de saúde, relatórios, cache por commit |
 | 2. Interface web local | v0.4.0 ✅ | `devlens serve`, painel HUD, grafo interativo, treemap, matriz, explorador de achados |
-| 3. Lançamento | v1.0.0 | GitHub Action ✅, [demo estática](https://joaoalves20.github.io/DevLens/) ✅, robustez |
+| 3. Lançamento | v1.0.0 ✅ | GitHub Action, [demo estática](https://joaoalves20.github.io/DevLens/), robustez |
 
 ## Licença
 

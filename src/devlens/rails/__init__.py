@@ -57,7 +57,7 @@ class Support:
     security_until: date
 
 
-#: rubyonrails.org/maintenance, checked on 2026-12-20; update it with each DevLens release.
+#: rubyonrails.org/maintenance, checked on 2026-12-24; update it with each DevLens release.
 #: Bug fixes for one year and security fixes for two years after the first release of a minor
 #: version, with the dates the Rails team actually announced.
 SUPPORT: dict[tuple[int, int], Support] = {
