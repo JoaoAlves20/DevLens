@@ -46,4 +46,6 @@ stored anywhere.
    ```
 
 The workflow checks that the tag matches the package version, runs the tests, builds
-the wheel and sdist, publishes them to PyPI and creates the GitHub release.
+the wheel and sdist, publishes them to PyPI, creates the GitHub release and starts the
+[Demo workflow](../.github/workflows/demo.yml) on `main`, which publishes the
+[static demo](demo.md).

@@ -3,12 +3,12 @@ name: Demo
 # Day 19 (D-136 - D-139): the static demo on GitHub Pages, https://joaoalves20.github.io/DevLens/
 # The interface of devlens serve, built to read files, with the reports of the repositories of
 # demo/repositories.toml, each analyzed at its commit by the DevLens of this commit.
-# Published with each release and by hand (Actions > Demo > Run workflow).
+# Published with each release (the Release workflow starts it on main) and by hand
+# (Actions > Demo > Run workflow). Always on main: the github-pages environment only deploys
+# from main, and refuses a run started by a tag.
 # One-time setup: Settings > Pages > Source: GitHub Actions.
 
 on:
-  push:
-    tags: ["v*.*.*"]
   workflow_dispatch:
 
 permissions:
