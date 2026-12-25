@@ -320,6 +320,9 @@ one [milestone](https://github.com/JoaoAlves20/DevLens/milestones) per version.
 | | v0.3.0 ✅ | Duplication, dependencies and vulnerabilities, churn / ownership / hotspots, health score, reports, cache by commit |
 | 2. Local web UI | v0.4.0 ✅ | `devlens serve`, HUD dashboard, interactive graph, treemap, matrix, findings explorer |
 | 3. Launch | v1.0.0 ✅ | GitHub Action, [static demo](https://joaoalves20.github.io/DevLens/), hardening |
+| 4. New analyses | v1.1.0 | Dead files, unused exports, test coverage, health over time |
+| 5. Version 2 | v2.0.0 | Report schema 2.0, public plugin API, health score v2; Go, Rust, Java, Kotlin, C# and PHP |
+| 6. Integrations | v2.1.0 | pre-commit hook, GitLab CI, VS Code extension |
 
 ## License
 
@@ -649,6 +652,9 @@ O escopo de cada sessão está no [ROADMAP.md](https://github.com/JoaoAlves20/De
 | | v0.3.0 ✅ | Duplicação, dependências e vulnerabilidades, churn / autoria / hotspots, nota de saúde, relatórios, cache por commit |
 | 2. Interface web local | v0.4.0 ✅ | `devlens serve`, painel HUD, grafo interativo, treemap, matriz, explorador de achados |
 | 3. Lançamento | v1.0.0 ✅ | GitHub Action, [demo estática](https://joaoalves20.github.io/DevLens/), robustez |
+| 4. Análises novas | v1.1.0 | Arquivos mortos, exports não usados, cobertura de testes, evolução no tempo |
+| 5. Versão 2 | v2.0.0 | Schema do relatório 2.0, API pública de plugins, health score v2; Go, Rust, Java, Kotlin, C# e PHP |
+| 6. Integrações | v2.1.0 | Hook de pre-commit, GitLab CI, extensão de VS Code |
 
 ## Licença
 
