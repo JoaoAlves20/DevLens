@@ -73,3 +73,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes
+
+  demo:
+    name: Publish the demo
+    needs: github-release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      # On main, not on the tag: the github-pages environment only deploys from main, which
+      # is at the released commit right after the release is merged.
+      - name: Start the Demo workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run demo.yml --ref main --repo "$GITHUB_REPOSITORY"

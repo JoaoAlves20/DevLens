@@ -27,8 +27,9 @@ projects, so anyone can explore DevLens without installing it (Day 19, D-136 to 
   itself is analyzed at the commit being published (`commit = "current"`). The vulnerabilities
   are the ones known on the day of the publication.
 - **Published with each release (D-139).** The [Demo workflow](../.github/workflows/demo.yml)
-  runs when a `vX.Y.Z` tag is pushed, and by hand (Actions → Demo → Run workflow). Nothing it
-  builds is committed. CI checks on every pull request that the demo still builds.
+  runs on `main`: the Release workflow starts it after publishing a `vX.Y.Z` tag, and it can be
+  started by hand (Actions → Demo → Run workflow). Not on the tag itself, because the
+  `github-pages` environment only deploys from `main`. Nothing it builds is committed. CI checks on every pull request that the demo still builds.
 
 ## Changing the projects
 
